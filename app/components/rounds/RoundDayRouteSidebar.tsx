@@ -88,7 +88,7 @@ export default function RoundDayRouteSidebar({
 
   const overlay = (
     <div
-      className="fixed inset-y-0 left-0 right-0 lg:left-[200px] z-[45] flex"
+      className="fixed inset-y-0 left-0 right-0 md:left-16 lg:left-[200px] z-[45] flex"
       role="dialog"
       aria-modal="true"
       aria-label={`${roundName?.trim() || 'Round'} · ${dateLabel}`}

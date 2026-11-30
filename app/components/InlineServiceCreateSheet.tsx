@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { XMarkIcon } from '@heroicons/react/24/outline'
 import { apiUrl } from '../utils/api'
 import { useAppI18n } from './I18nProvider'
+import DurationField from './items/DurationField'
 
 export type InlineServiceCatalogService = {
   id: number
@@ -177,13 +178,10 @@ export default function InlineServiceCreateSheet({ isOpen, scope, onClose, onCom
               <label className="block text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">
                 {t('app.inlineService.durationMin', 'Duration (min)')}
               </label>
-              <input
-                type="number"
-                min={1}
-                value={duration}
-                onChange={(e) => setDuration(e.target.value.replace(/\D/g, ''))}
-                placeholder="60"
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500"
+              <DurationField
+                value={parseInt(duration, 10) || 0}
+                onChange={(m) => setDuration(m ? String(m) : '')}
+                label={t('app.inlineService.durationMin', 'Duration (min)')}
               />
             </div>
           </div>

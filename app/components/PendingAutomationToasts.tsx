@@ -118,7 +118,7 @@ export default function PendingAutomationToasts() {
 
   return (
     <div
-      className="fixed bottom-20 right-4 z-[38] flex flex-col items-end gap-2 pointer-events-none max-w-[min(100vw-2rem,18rem)]"
+      className="fixed bottom-24 md:bottom-20 right-4 z-[38] flex flex-col items-end gap-2 pointer-events-none max-w-[min(100vw-2rem,18rem)]"
       aria-live="polite"
     >
       {pending.map((item) => {

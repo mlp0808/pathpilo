@@ -2,6 +2,8 @@ const express = require('express');
 const { pool } = require('../utils/database');
 const { mapSubmission } = require('../utils/leadForm');
 const { createNotification } = require('../utils/notifications');
+const { ensureConversationSchema, insertMessage } = require('../utils/conversations');
+const { threadEnvelope } = require('../utils/conversationEmail');
 
 const router = express.Router();
 
@@ -88,14 +90,16 @@ router.post('/lead-forms/:token/submit', async (req, res) => {
 
     const meta = { answers, version: 3 };
 
+    await ensureConversationSchema(pool);
     const result = await pool.query(
       `
       INSERT INTO leads (
         company_id, source, first_name, last_name, country, address, zip_code, city,
-        email, phone, message, preferred_date, preferred_time, meta
+        email, phone, message, preferred_date, preferred_time, meta,
+        activity_at, client_activity_at, client_activity_kind
       )
-      VALUES ($1, 'form', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-      RETURNING id
+      VALUES ($1, 'form', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW(), NOW(), 'request')
+      RETURNING id, company_id, created_at
     `,
       [
         companyId,
@@ -167,13 +171,20 @@ router.post('/lead-forms/:token/submit', async (req, res) => {
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;');
       const htmlBody = escape(body).replace(/\n/g, '<br>');
-      sendEmail({
-        to: clientEmail,
-        companyId,
-        fromName: companyName || undefined,
-        subject,
-        text: body,
-        html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
+      const lead = result.rows[0];
+      (async () => {
+        // Replies to the confirmation land in the request's conversation.
+        const env = await threadEnvelope(pool, lead);
+        const sent = await sendEmail({
+          to: clientEmail,
+          companyId,
+          fromName: companyName || undefined,
+          subject,
+          text: body,
+          replyTo: env.replyTo || undefined,
+          forceReplyTo: !!env.replyTo,
+          skipFooter: !!env.replyTo,
+          html: `<!DOCTYPE html><html><head><meta charset="utf-8"></head>
 <body style="margin:0;padding:0;background:#fafafa;">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#fafafa;padding:32px 12px;"><tr><td align="center">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;border:1px solid #e5e7eb;border-radius:12px;background:#fff;">
@@ -182,7 +193,18 @@ router.post('/lead-forms/:token/submit', async (req, res) => {
     </td></tr>
   </table>
 </td></tr></table></body></html>`,
-      }).catch((e) => console.warn('[lead-form] confirm email failed:', e?.message || e));
+        });
+        await insertMessage(pool, {
+          companyId,
+          leadId: lead.id,
+          direction: 'out',
+          kind: 'auto',
+          channel: 'email',
+          body,
+          providerId: sent?.data?.id || null,
+          emailStatus: sent?.blocked ? 'blocked' : 'sent',
+        });
+      })().catch((e) => console.warn('[lead-form] confirm email failed:', e?.message || e));
     }
 
     res.status(201).json({

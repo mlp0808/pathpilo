@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { XMarkIcon } from '@heroicons/react/24/outline'
+import { BuildingOffice2Icon, PlusIcon, UserIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { apiUrl } from '../utils/api'
 import AddressAutocomplete from './AddressAutocomplete'
 import LocalityInputs from './LocalityInputs'
@@ -23,6 +23,8 @@ interface Client {
   client_type: 'person' | 'company'
   name: string
   last_name: string | null
+  company_number?: string | null
+  contact_name?: string | null
   country: string
   address: string | null
   zip_code: string | null
@@ -56,6 +58,8 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
     client_type: 'person' as 'person' | 'company',
     name: '',
     last_name: '',
+    company_number: '',
+    contact_name: '',
     country: '',
     address: '',
     zip_code: '',
@@ -73,6 +77,7 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
     billing_phone: '',
     ean_number: ''
   })
+  const [includeContactPerson, setIncludeContactPerson] = useState(false)
   const [separateBillingAddress, setSeparateBillingAddress] = useState(false)
   const [separateBillingContact, setSeparateBillingContact] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
@@ -85,6 +90,8 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
         client_type: client.client_type || 'person',
         name: client.name || '',
         last_name: client.last_name || '',
+        company_number: client.company_number || '',
+        contact_name: client.contact_name || '',
         country: client.country || '',
         address: client.address || '',
         zip_code: client.zip_code || '',
@@ -102,8 +109,7 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
         billing_phone: client.billing_phone || '',
         ean_number: client.ean_number || ''
       })
-      
-      // Set billing checkboxes based on existing data
+      setIncludeContactPerson(!!(client.contact_name && String(client.contact_name).trim()))
       setSeparateBillingAddress(!!(client.billing_address || client.billing_zip_code || client.billing_city))
       setSeparateBillingContact(!!(client.billing_email || client.billing_phone))
     }
@@ -117,6 +123,21 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
     }))
   }
 
+  const setType = (client_type: 'person' | 'company') => {
+    setCurrentClient((prev) => {
+      if (prev.client_type === client_type) return prev
+      if (client_type === 'company') {
+        // Keep the full private name as the company name so nothing is lost.
+        const full = [prev.name, prev.last_name].map((s) => s.trim()).filter(Boolean).join(' ')
+        return { ...prev, client_type, name: full || prev.name, last_name: '' }
+      }
+      return { ...prev, client_type }
+    })
+    if (client_type === 'company' && currentClient.contact_name.trim()) {
+      setIncludeContactPerson(true)
+    }
+  }
+
   const handleSubmitClient = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!client) return
@@ -126,11 +147,14 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
     
     try {
       const token = localStorage.getItem('token')
+      const isCompany = currentClient.client_type === 'company'
       
       const clientData = {
         client_type: currentClient.client_type,
-        name: currentClient.name,
-        last_name: currentClient.last_name,
+        name: currentClient.name.trim(),
+        last_name: isCompany ? null : (currentClient.last_name.trim() || null),
+        company_number: isCompany ? (currentClient.company_number.trim() || null) : null,
+        contact_name: isCompany && includeContactPerson ? (currentClient.contact_name.trim() || null) : null,
         country: currentClient.country,
         address: currentClient.address,
         zip_code: currentClient.zip_code,
@@ -147,9 +171,7 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
         billing_email: separateBillingContact ? currentClient.billing_email : null,
         billing_phone: separateBillingContact ? currentClient.billing_phone : null,
         // EAN/GLN only applies to companies (Danish public-sector e-invoicing).
-        ean_number: currentClient.client_type === 'company'
-          ? (currentClient.ean_number?.trim() || null)
-          : null
+        ean_number: isCompany ? (currentClient.ean_number?.trim() || null) : null
       }
       
       const response = await fetch(apiUrl(`/clients/${client.id}`), {
@@ -185,6 +207,8 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
 
   if (!isOpen || !client) return null
 
+  const isCompany = currentClient.client_type === 'company'
+
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-end sm:items-center justify-center z-50 sm:p-4 animate-backdrop-in">
       <div className="bg-white rounded-t-2xl sm:rounded-xl shadow-xl max-w-2xl w-full max-h-[92vh] sm:max-h-[90vh] overflow-y-auto pb-safe animate-sheet-in-bottom sm:animate-pop">
@@ -207,38 +231,122 @@ export default function EditClientModal({ isOpen, onClose, onClientUpdated, clie
             </div>
           )}
 
-          {/* Name Fields */}
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="first_name" className="block text-sm font-medium text-gray-900 mb-2">
-                {t('app.clients.edit.name')} <span className="text-red-500">*</span>
-              </label>
-              <input
-                type="text"
-                id="name"
-                name="name"
-                value={currentClient.name}
-                onChange={handleInputChange}
-                required
-                className="w-full px-4 py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200 placeholder-gray-400"
-                placeholder={t('app.clients.edit.firstNamePlaceholder')}
-              />
-            </div>
-            <div>
-              <label htmlFor="last_name" className="block text-sm font-medium text-gray-900 mb-2">
-                {t('app.clients.edit.lastName')}
-              </label>
-              <input
-                type="text"
-                id="last_name"
-                name="last_name"
-                value={currentClient.last_name}
-                onChange={handleInputChange}
-                className="w-full px-4 py-3 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all duration-200 placeholder-gray-400"
-                placeholder={t('app.clients.edit.lastNamePlaceholder')}
-              />
-            </div>
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1" role="radiogroup" aria-label={t('app.clients.add.clientType', 'Client type')}>
+            {([
+              { id: 'person' as const, label: t('app.clients.add.privatePerson', 'Private person'), Icon: UserIcon },
+              { id: 'company' as const, label: t('app.clients.add.company', 'Company'), Icon: BuildingOffice2Icon },
+            ]).map(({ id, label, Icon }) => {
+              const active = currentClient.client_type === id
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  onClick={() => setType(id)}
+                  className={`flex h-9 items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors ${
+                    active ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-500 hover:text-gray-800'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              )
+            })}
           </div>
+
+          {isCompany ? (
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-[1.4fr_1fr]">
+                <div>
+                  <label htmlFor="name" className="block text-sm font-medium text-gray-900 mb-2">
+                    {t('app.clients.add.companyName', 'Company name')} <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="name"
+                    name="name"
+                    value={currentClient.name}
+                    onChange={handleInputChange}
+                    required
+                    className={fieldInputCls}
+                    placeholder={t('app.clients.add.companyNamePlaceholder', 'e.g. ABC Corp')}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="company_number" className="block text-sm font-medium text-gray-900 mb-2">
+                    {countryRule.companyNumberLabel}{' '}
+                    <span className="font-normal text-gray-400">({t('app.common.optional', 'optional')})</span>
+                  </label>
+                  <input
+                    type="text"
+                    id="company_number"
+                    name="company_number"
+                    value={currentClient.company_number}
+                    onChange={handleInputChange}
+                    className={fieldInputCls}
+                    placeholder={countryRule.companyNumberPlaceholder}
+                  />
+                </div>
+              </div>
+              {includeContactPerson ? (
+                <div>
+                  <label htmlFor="contact_name" className="block text-sm font-medium text-gray-900 mb-2">
+                    {t('app.clients.add.contactPersonName', 'Contact person')}
+                  </label>
+                  <input
+                    type="text"
+                    id="contact_name"
+                    name="contact_name"
+                    value={currentClient.contact_name}
+                    onChange={handleInputChange}
+                    className={fieldInputCls}
+                  />
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIncludeContactPerson(true)}
+                  className="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 hover:text-gray-900"
+                >
+                  <PlusIcon className="h-4 w-4" />
+                  {t('app.clients.add.addContactPerson', 'Add contact person?')}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label htmlFor="name" className="block text-sm font-medium text-gray-900 mb-2">
+                  {t('app.clients.add.firstName', 'First name')} <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  id="name"
+                  name="name"
+                  value={currentClient.name}
+                  onChange={handleInputChange}
+                  required
+                  className={fieldInputCls}
+                  placeholder={t('app.clients.edit.firstNamePlaceholder')}
+                />
+              </div>
+              <div>
+                <label htmlFor="last_name" className="block text-sm font-medium text-gray-900 mb-2">
+                  {t('app.clients.edit.lastName')}
+                </label>
+                <input
+                  type="text"
+                  id="last_name"
+                  name="last_name"
+                  value={currentClient.last_name}
+                  onChange={handleInputChange}
+                  className={fieldInputCls}
+                  placeholder={t('app.clients.edit.lastNamePlaceholder')}
+                />
+              </div>
+            </div>
+          )}
 
           {/* Country */}
           <div>

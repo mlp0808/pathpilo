@@ -15,19 +15,16 @@ import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowLeftIcon,
-  ArrowPathIcon,
   ArrowTopRightOnSquareIcon,
-  BriefcaseIcon,
   CalendarDaysIcon,
   ChevronDownIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  ClipboardDocumentListIcon,
-  MagnifyingGlassIcon,
   MapPinIcon,
   PencilSquareIcon,
   PlusCircleIcon,
   SparklesIcon,
+  UserPlusIcon,
 } from '@heroicons/react/24/outline'
 import type { UserRoute } from '@/app/components/RouteMap'
 import { colorForUserId, initialsFromName } from '@/app/components/RouteMap'
@@ -1050,12 +1047,12 @@ function IdleAction({
 function IdlePanel({
   companySlug,
   navigate,
+  onAddClient,
 }: {
   companySlug: string
   navigate: (mode: MapMode) => void
+  onAddClient?: () => void
 }) {
-  const today = todayStr()
-  const tomorrow = addDaysStr(today, 1)
   const backToMap = `/${companySlug}/map`
 
   return (
@@ -1063,7 +1060,7 @@ function IdlePanel({
       <div className="px-0.5">
         <h2 className="text-sm font-bold text-gray-900 leading-tight">Plan on the map</h2>
         <p className="text-[11px] text-gray-500 mt-1 leading-snug">
-          Search a client or address above — or jump in with one of these.
+          Tap a client, search an address, or pick a date to see that day&apos;s routes.
         </p>
       </div>
 
@@ -1072,56 +1069,17 @@ function IdlePanel({
           accent
           icon={<PlusCircleIcon className="w-4 h-4" strokeWidth={2} />}
           title="Create new round"
-          subtitle="Build an ordered route from scratch — place it on a day later"
+          subtitle="Build an ordered route from scratch and place it on a day later"
           onClick={() => navigate({ kind: 'round', roundId: null, returnTo: backToMap })}
         />
-        <IdleAction
-          icon={<CalendarDaysIcon className="w-4 h-4" strokeWidth={2} />}
-          title="Today's routes"
-          subtitle="Open today's day planner for every employee"
-          onClick={() => navigate({ kind: 'day', date: today, returnTo: backToMap })}
-        />
-        <IdleAction
-          icon={<SparklesIcon className="w-4 h-4" strokeWidth={2} />}
-          title="Tomorrow"
-          subtitle="Start planning the next working day"
-          onClick={() => navigate({ kind: 'day', date: tomorrow, returnTo: backToMap })}
-        />
-      </div>
-
-      <div>
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 mb-1.5 px-0.5">
-          Browse
-        </p>
-        <div className="space-y-1.5">
+        {onAddClient && (
           <IdleAction
-            icon={<ArrowPathIcon className="w-4 h-4" strokeWidth={2} />}
-            title="Recurring rounds"
-            subtitle="Drafts and weekly route packages"
-            href={`/${companySlug}/recurring/rounds`}
+            icon={<UserPlusIcon className="w-4 h-4" strokeWidth={2} />}
+            title="Add client"
+            subtitle="Create a client and drop them on the map"
+            onClick={onAddClient}
           />
-          <IdleAction
-            icon={<BriefcaseIcon className="w-4 h-4" strokeWidth={2} />}
-            title="Jobs week"
-            subtitle="Week board — move jobs, then plan a route"
-            href={`/${companySlug}/jobs`}
-          />
-          <IdleAction
-            icon={<ClipboardDocumentListIcon className="w-4 h-4" strokeWidth={2} />}
-            title="Subscriptions"
-            subtitle="Standing visits on a schedule"
-            href={`/${companySlug}/recurring/subscriptions`}
-          />
-        </div>
-      </div>
-
-      <div className="rounded-xl bg-gray-50 border border-gray-100 px-3 py-2.5">
-        <div className="flex items-start gap-2">
-          <MagnifyingGlassIcon className="w-3.5 h-3.5 text-gray-400 mt-0.5 flex-shrink-0" />
-          <p className="text-[11px] text-gray-500 leading-snug">
-            Tip: pick a day in the calendar to open that day&apos;s routes, or search to drop a client or prospect on the map.
-          </p>
-        </div>
+        )}
       </div>
     </PanelShell>
   )
@@ -1157,6 +1115,7 @@ export default function MapSidebar({
   parkedRoutes = [],
   onSaveAllParked,
   savingAllParked = false,
+  onAddClient,
 }: {
   mode: MapMode
   users: MapUser[]
@@ -1201,6 +1160,7 @@ export default function MapSidebar({
   parkedRoutes?: ParkedRouteMeta[]
   onSaveAllParked?: () => void | Promise<void>
   savingAllParked?: boolean
+  onAddClient?: () => void
 }) {
   const selectedDate =
     mode.kind === 'day' || mode.kind === 'route' ? mode.date
@@ -1280,11 +1240,13 @@ export default function MapSidebar({
   if (exploreClientId != null && onCloseExploreClient && onExploreLayerChange) {
     return (
       <div className="flex flex-col gap-3">
-        <MapMonthCalendar
-          selectedDate={selectedDate}
-          selectionMode="navigate"
-          onSelectDate={(date) => navigate(withReturnTo({ kind: 'day', date }, { kind: 'idle' }))}
-        />
+        <div className="hidden lg:block">
+          <MapMonthCalendar
+            selectedDate={selectedDate}
+            selectionMode="navigate"
+            onSelectDate={(date) => navigate(withReturnTo({ kind: 'day', date }, { kind: 'idle' }))}
+          />
+        </div>
         <ClientExplorePanel
           clientId={exploreClientId}
           companySlug={companySlug}
@@ -1313,16 +1275,18 @@ export default function MapSidebar({
   if (exploreLocation != null && onCloseExploreLocation) {
     return (
       <div className="flex flex-col gap-3">
-        <MapMonthCalendar
-          selectedDate={exploreLocDate}
-          markedDays={locationMarkedDays}
-          selectionMode="navigate"
-          resetViewKey={exploreLocation.key}
-          onSelectDate={(date) => {
-            setExploreLocDate(date)
-            setExploreLocUserId(null)
-          }}
-        />
+        <div className="hidden lg:block">
+          <MapMonthCalendar
+            selectedDate={exploreLocDate}
+            markedDays={locationMarkedDays}
+            selectionMode="navigate"
+            resetViewKey={exploreLocation.key}
+            onSelectDate={(date) => {
+              setExploreLocDate(date)
+              setExploreLocUserId(null)
+            }}
+          />
+        </div>
         <ProspectPanel
           lat={exploreLocation.lat}
           lng={exploreLocation.lng}
@@ -1434,40 +1398,42 @@ export default function MapSidebar({
       )
       break
     default:
-      body = <IdlePanel companySlug={companySlug} navigate={navigate} />
+      body = <IdlePanel companySlug={companySlug} navigate={navigate} onAddClient={onAddClient} />
   }
 
   return (
     <div className="flex flex-col gap-3">
-      <MapMonthCalendar
-        selectedDate={selectedDate}
-        markedDays={
-          mode.kind === 'client' ? markedDays
-          : mode.kind === 'location' ? locationMarkedDays
-          : undefined
-        }
-        selectionMode={mode.kind === 'client' ? 'range' : 'navigate'}
-        range={clientRange}
-        onRangeChange={setClientRange}
-        highlightRange={mode.kind === 'employee' ? employeeWeekRange : null}
-        resetViewKey={
-          mode.kind === 'client' ? mode.clientId
-          : mode.kind === 'location' ? `loc:${mode.lat.toFixed(4)},${mode.lng.toFixed(4)}`
-          : mode.kind === 'employee' ? `emp:${mode.userId}:${mode.from}`
-          : mode.kind
-        }
-        onSelectDate={date => {
-          if (mode.kind === 'location') {
-            setLocationDate(date)
-            return
+      <div className="hidden lg:block">
+        <MapMonthCalendar
+          selectedDate={selectedDate}
+          markedDays={
+            mode.kind === 'client' ? markedDays
+            : mode.kind === 'location' ? locationMarkedDays
+            : undefined
           }
-          if (mode.kind === 'employee') {
-            onSetPreviewRouteDays?.([{ date, user_id: mode.userId }])
-            return
+          selectionMode={mode.kind === 'client' ? 'range' : 'navigate'}
+          range={clientRange}
+          onRangeChange={setClientRange}
+          highlightRange={mode.kind === 'employee' ? employeeWeekRange : null}
+          resetViewKey={
+            mode.kind === 'client' ? mode.clientId
+            : mode.kind === 'location' ? `loc:${mode.lat.toFixed(4)},${mode.lng.toFixed(4)}`
+            : mode.kind === 'employee' ? `emp:${mode.userId}:${mode.from}`
+            : mode.kind
           }
-          navigate({ kind: 'day', date })
-        }}
-      />
+          onSelectDate={date => {
+            if (mode.kind === 'location') {
+              setLocationDate(date)
+              return
+            }
+            if (mode.kind === 'employee') {
+              onSetPreviewRouteDays?.([{ date, user_id: mode.userId }])
+              return
+            }
+            navigate({ kind: 'day', date })
+          }}
+        />
+      </div>
       {body}
     </div>
   )

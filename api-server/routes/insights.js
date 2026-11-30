@@ -335,7 +335,8 @@ async function loadSales(companyId, { from, to, unit, keys }) {
   const [leads, sent, accepted, company] = await Promise.all([
     pool.query(
       `SELECT ${bucketOf(unit, 'created_at')} AS bucket, COUNT(*)::int AS leads
-       FROM leads WHERE company_id = $1 AND created_at::date BETWEEN $2::date AND $3::date
+       FROM leads WHERE company_id = $1 AND COALESCE(source, '') <> 'offer'
+         AND created_at::date BETWEEN $2::date AND $3::date
        GROUP BY 1`,
       [companyId, from, to]
     ).catch(noRows),
@@ -354,7 +355,7 @@ async function loadSales(companyId, { from, to, unit, keys }) {
     pool.query(
       `SELECT COALESCE(c.leads_enabled, false) AS leads_enabled,
               (SELECT COUNT(*) FROM offers WHERE company_id = $1)::int AS offers_ever,
-              (SELECT COUNT(*) FROM leads WHERE company_id = $1)::int AS leads_ever
+              (SELECT COUNT(*) FROM leads WHERE company_id = $1 AND COALESCE(source, '') <> 'offer')::int AS leads_ever
        FROM companies c WHERE c.id = $1`,
       [companyId]
     ).catch(noRows),
@@ -1096,7 +1097,8 @@ router.get(
       loadSales(companyId, range),
       pool.query(
         `SELECT COALESCE(source, 'manual') AS source, COUNT(*)::int AS n
-         FROM leads WHERE company_id = $1 AND created_at::date BETWEEN $2::date AND $3::date
+         FROM leads WHERE company_id = $1 AND COALESCE(source, '') <> 'offer'
+           AND created_at::date BETWEEN $2::date AND $3::date
          GROUP BY 1`,
         [companyId, from, to]
       ).catch(noRows),

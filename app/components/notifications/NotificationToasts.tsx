@@ -9,7 +9,7 @@ import { describeNotification } from './NotificationBell'
 
 const TOAST_MS = 8000
 /** Views are nice to know, not worth interrupting for. */
-const TOAST_TYPES = new Set(['lead.new', 'offer.accepted', 'offer.declined'])
+const TOAST_TYPES = new Set(['lead.new', 'lead.reply', 'offer.accepted', 'offer.declined'])
 
 export default function NotificationToasts({ companySlug }: { companySlug: string }) {
   const { t, locale } = useAppI18n()

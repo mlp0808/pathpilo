@@ -111,7 +111,7 @@ export default function AddClientInlineForm({
   const nameIsGuest = isGuestClientName(data.name)
 
   const inputBase =
-    'w-full px-3 py-2 text-sm bg-white border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#193434]/15 focus:border-[#193434]/40 transition-shadow'
+    'w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-gray-200 rounded-lg text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-[#193434]/15 focus:border-[#193434]/40 transition-shadow'
 
   return (
     <div className="rounded-xl border border-gray-100 bg-gray-50/60 p-3 space-y-2.5">
@@ -201,7 +201,7 @@ export default function AddClientInlineForm({
                 ? 'Acme Ltd'
                 : t('app.createJob.guestNamePlaceholder', 'guest#…')
             }
-            autoFocus={!hasConfirmedLocation}
+            autoFocus
           />
         </div>
         {data.client_type === 'person' ? (

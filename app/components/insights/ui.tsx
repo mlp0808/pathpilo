@@ -323,17 +323,18 @@ export function AttentionRow({
   detail: string
   value?: string
 }) {
+  const IconCmp = icon
   return (
     <Link
       href={href}
-      className="group/row flex items-center gap-3 rounded-xl px-3 py-2.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
+      title={detail}
+      className="group/row flex items-center gap-2.5 rounded-lg px-3 py-1.5 transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-400"
     >
-      <IconChip icon={icon} tone={tone} size="sm" />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] font-semibold text-gray-900">{title}</span>
-        <span className="block truncate text-xs text-gray-500">{detail}</span>
+      <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${TONES[tone].chip}`}>
+        <IconCmp className="h-3.5 w-3.5" />
       </span>
-      {value && <span className="shrink-0 text-[13px] font-semibold tabular-nums text-gray-700">{value}</span>}
+      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-gray-800">{title}</span>
+      {value && <span className="shrink-0 text-xs font-semibold tabular-nums text-gray-600">{value}</span>}
       <ChevronRightIcon className="h-4 w-4 shrink-0 text-gray-300 transition-transform group-hover/row:translate-x-0.5 group-hover/row:text-gray-500" />
     </Link>
   )

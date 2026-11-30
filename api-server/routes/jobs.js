@@ -9,6 +9,7 @@ const {
 } = require('../utils/automatedEmails');
 const { sendEmail, STANDARD_FOOTER_PLACEHOLDER } = require('../utils/email');
 const { setJobAutoTitleIfEmpty } = require('../utils/jobAutoTitle');
+const { computeArrivalDetails } = require('../utils/jobArrivals');
 const {
   parseSubscriptionVirtualJobId,
   computeSubscriptionOccurrenceDate,
@@ -253,6 +254,162 @@ router.delete('/:jobId/automation-cancel/:automationKey', async (req, res) => {
   } catch (e) {
     console.error('automation-cancel:', e);
     res.status(500).json({ error: 'Failed to cancel automation send' });
+  }
+});
+
+// GET /api/jobs/list — flat, filterable job list (client, bucket, period, search)
+// with per-bucket counts. Buckets: upcoming, overdue (past but not done),
+// completed, uninvoiced (completed, not on an invoice), cancelled.
+router.get('/list', async (req, res) => {
+  try {
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) {
+      return res.status(companyAccess.status).json({ error: companyAccess.error });
+    }
+    const companyId = companyAccess.companyId;
+    const { client_id, status, from, to, q } = req.query;
+
+    const params = [companyId];
+    const where = [];
+    const clientId = parseInt(String(client_id || ''), 10);
+    if (Number.isFinite(clientId)) {
+      params.push(clientId);
+      where.push(`b.client_id = $${params.length}`);
+    }
+    const ymd = /^\d{4}-\d{2}-\d{2}$/;
+    if (from && ymd.test(String(from))) {
+      params.push(String(from));
+      where.push(`b.d >= $${params.length}::date`);
+    }
+    if (to && ymd.test(String(to))) {
+      params.push(String(to));
+      where.push(`b.d <= $${params.length}::date`);
+    }
+    const term = String(q || '').trim().slice(0, 100);
+    if (term) {
+      params.push(`%${term}%`);
+      const n = params.length;
+      where.push(`(b.title ILIKE $${n} OR b.client_name ILIKE $${n} OR b.address ILIKE $${n} OR b.city ILIKE $${n})`);
+    }
+
+    const base = `
+      WITH base AS (
+        SELECT j.id, j.title, j.status, j.invoice_id, j.recurring_job_id, j.client_id,
+          j.assigned_user_id, j.note, j.scheduled_time_from, j.scheduled_time_to,
+          NULLIF(TRIM(j.scheduled_date::text), '')::date AS d,
+          NULLIF(TRIM(CONCAT(c.name, ' ', COALESCE(c.last_name, ''))), '') AS client_name,
+          c.address, c.city,
+          EXISTS (SELECT 1 FROM job_services x WHERE x.job_id = j.id) AS has_lines
+        FROM jobs j
+        LEFT JOIN clients c ON c.id = j.client_id
+        WHERE j.company_id = $1
+          AND COALESCE(j.job_kind, 'standard') <> 'cancellation_fee'
+          AND lower(coalesce(j.status::text, '')) <> 'deleted'
+      ), b AS (
+        SELECT base.*,
+          CASE
+            WHEN status = 'cancelled' THEN 'cancelled'
+            WHEN status IN ('completed', 'sub_completed') THEN 'completed'
+            WHEN d IS NOT NULL AND d < CURRENT_DATE THEN 'overdue'
+            ELSE 'upcoming'
+          END AS bucket
+        FROM base
+      )`;
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+
+    const bucketSql = {
+      upcoming: `b.bucket = 'upcoming'`,
+      overdue: `b.bucket = 'overdue'`,
+      completed: `b.bucket = 'completed'`,
+      uninvoiced: `b.bucket = 'completed' AND b.invoice_id IS NULL AND b.has_lines`,
+      cancelled: `b.bucket = 'cancelled'`,
+    };
+    const statusKey = Object.prototype.hasOwnProperty.call(bucketSql, status) ? status : null;
+    const listWhere = [...where, ...(statusKey ? [bucketSql[statusKey]] : [])];
+    const order = statusKey === 'upcoming'
+      ? 'b.d ASC NULLS LAST, b.scheduled_time_from ASC NULLS LAST, b.id ASC'
+      : 'b.d DESC NULLS LAST, b.scheduled_time_from DESC NULLS LAST, b.id DESC';
+
+    const [countsRes, listRes] = await Promise.all([
+      pool.query(
+        `${base}
+         SELECT
+           COUNT(*)::int AS total,
+           COUNT(*) FILTER (WHERE ${bucketSql.upcoming})::int AS upcoming,
+           COUNT(*) FILTER (WHERE ${bucketSql.overdue})::int AS overdue,
+           COUNT(*) FILTER (WHERE ${bucketSql.completed})::int AS completed,
+           COUNT(*) FILTER (WHERE ${bucketSql.uninvoiced})::int AS uninvoiced,
+           COUNT(*) FILTER (WHERE ${bucketSql.cancelled})::int AS cancelled
+         FROM b ${whereSql}`,
+        params
+      ),
+      pool.query(
+        `${base}
+         SELECT b.id, b.title, b.status, b.bucket, b.invoice_id, b.recurring_job_id,
+           b.client_id, b.client_name, b.address, b.city, b.note,
+           to_char(b.d, 'YYYY-MM-DD') AS date,
+           to_char(b.scheduled_time_from, 'HH24:MI') AS time_from,
+           to_char(b.scheduled_time_to, 'HH24:MI') AS time_to,
+           NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS assigned_name,
+           v.value, v.minutes, v.services
+         FROM b
+         LEFT JOIN users u ON u.id = b.assigned_user_id
+         LEFT JOIN LATERAL (
+           SELECT
+             COALESCE(SUM(COALESCE(js.custom_price, s.price, 0) * COALESCE(js.quantity, 1)), 0)::float AS value,
+             COALESCE(SUM(COALESCE(js.custom_duration_minutes, s.duration_minutes, 0)), 0)::int AS minutes,
+             COALESCE(
+               array_agg(COALESCE(NULLIF(TRIM(js.custom_title), ''), s.title) ORDER BY js.id)
+                 FILTER (WHERE COALESCE(NULLIF(TRIM(js.custom_title), ''), s.title) IS NOT NULL),
+               '{}'
+             ) AS services
+           FROM job_services js
+           LEFT JOIN services s ON s.id = js.service_id
+           WHERE js.job_id = b.id
+         ) v ON true
+         ${listWhere.length ? `WHERE ${listWhere.join(' AND ')}` : ''}
+         ORDER BY ${order}
+         LIMIT 500`,
+        params
+      ),
+    ]);
+
+    res.json({ counts: countsRes.rows[0], jobs: listRes.rows, limit: 500 });
+  } catch (error) {
+    console.error('Error listing jobs:', error);
+    res.status(500).json({ error: 'Failed to load jobs' });
+  }
+});
+
+// GET /api/jobs/arrivals?start_date=&end_date= — expected arrival clock per job
+router.get('/arrivals', async (req, res) => {
+  try {
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) {
+      return res.status(companyAccess.status).json({ error: companyAccess.error });
+    }
+    const ymd = /^\d{4}-\d{2}-\d{2}$/;
+    const { start_date: from, end_date: to } = req.query;
+    if (!ymd.test(String(from || '')) || !ymd.test(String(to || ''))) {
+      return res.status(400).json({ error: 'start_date and end_date are required (YYYY-MM-DD)' });
+    }
+    const spanDays = (new Date(`${to}T12:00:00Z`) - new Date(`${from}T12:00:00Z`)) / 86400000;
+    if (spanDays < 0 || spanDays > 62) {
+      return res.status(400).json({ error: 'Range must be 0-62 days' });
+    }
+    const details = await computeArrivalDetails(pool, companyAccess.companyId, from, to);
+    const arrivals = {};
+    const legs = {};
+    const routed = [];
+    details.forEach((d, id) => {
+      arrivals[id] = d.eta;
+      legs[id] = d.leg;
+      if (d.routed) routed.push(id);
+    });
+    res.json({ arrivals, legs, routed });
+  } catch (error) {
+    console.error('Error computing arrivals:', error);
+    res.status(500).json({ error: 'Failed to compute arrivals' });
   }
 });
 

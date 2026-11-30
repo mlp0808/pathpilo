@@ -6,7 +6,7 @@
  * scroll; each closes only via its own X (and removes its map pin).
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import Link from 'next/link'
 import {
@@ -630,6 +630,7 @@ export default function MapProfileStack({
   onSelectClient,
   onSelectEmployee,
   onJobsChanged,
+  bottomInset,
 }: {
   overlays: MapOverlay[]
   onClose: (key: string) => void
@@ -671,11 +672,16 @@ export default function MapProfileStack({
   /** Open left-sidebar employee week view. */
   onSelectEmployee?: (userId: number) => void
   onJobsChanged?: () => void
+  /** CSS length that keeps the stack above the mobile bottom sheet (ignored from lg up). */
+  bottomInset?: string
 }) {
   if (overlays.length === 0) return null
 
   return (
-    <div className="pointer-events-none absolute bottom-3 right-3 top-3 z-30 flex w-[min(100%-1.5rem,320px)] flex-col sm:bottom-4 sm:right-4 sm:top-4 lg:top-[4.25rem]">
+    <div
+      className="pointer-events-none absolute bottom-[var(--stack-bottom,0.75rem)] right-3 top-[calc(var(--app-safe-top)+4.25rem)] z-30 flex w-[min(100%-1.5rem,320px)] flex-col sm:right-4 lg:bottom-4 lg:top-[4.75rem]"
+      style={bottomInset ? ({ '--stack-bottom': bottomInset } as CSSProperties) : undefined}
+    >
       <div
         className="pointer-events-auto flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto overscroll-contain pr-0.5"
         style={{ scrollbarWidth: 'thin' }}

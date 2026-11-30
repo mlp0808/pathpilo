@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { Bars3Icon, MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline'
+import { MagnifyingGlassIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { useAppI18n } from './I18nProvider'
 import { clearClientLocaleStorage } from '../i18n'
 import { isOverwatchActive, stopOverwatchSession } from '../utils/overwatch'
@@ -25,7 +25,6 @@ interface AppTopHeaderProps {
   companySlug: string
   userName: string
   companyName: string
-  onOpenMobileNav: () => void
   /** Extra classes on the bar itself, e.g. hiding it on the full-bleed map. */
   className?: string
 }
@@ -34,7 +33,6 @@ export default function AppTopHeader({
   companySlug,
   userName,
   companyName,
-  onOpenMobileNav,
   className = '',
 }: AppTopHeaderProps) {
   const { t } = useAppI18n()
@@ -209,6 +207,19 @@ export default function AppTopHeader({
     />
   )
 
+  // Phones show the avatar on the left (the header has no title there).
+  const accountPanel = (
+    <SidebarAccountPanel
+      placement="header"
+      companyName={companyName}
+      userName={userName}
+      companySlug={companySlug}
+      overwatchActive={overwatchActive}
+      onLogout={handleLogout}
+      onQuitOverwatch={handleQuitOverwatch}
+    />
+  )
+
   return (
     <header
       className={`sticky top-0 z-40 pt-safe transition-colors duration-200 ${
@@ -218,15 +229,7 @@ export default function AppTopHeader({
       } ${className}`}
     >
       <div className="h-14 flex items-center gap-2 px-4 sm:px-6 lg:px-[40px]">
-        <button
-          type="button"
-          onClick={onOpenMobileNav}
-          className="lg:hidden -ml-1.5 flex-shrink-0 rounded-lg p-1.5 text-gray-500 transition-colors hover:bg-gray-900/[0.05] hover:text-gray-900"
-          aria-label={t('app.layout.openMenu', 'Open menu')}
-        >
-          <Bars3Icon className="h-5 w-5" />
-        </button>
-
+        <div className="md:hidden">{accountPanel}</div>
         <div className="min-w-0 flex-1">
           <AppBreadcrumbs />
         </div>
@@ -252,19 +255,13 @@ export default function AppTopHeader({
             <NotificationBell companySlug={companySlug} variant="header" />
           </div>
 
-          <QuickAddMenu companySlug={companySlug} />
+          <div className="hidden md:block">
+            <QuickAddMenu companySlug={companySlug} />
+          </div>
 
-          <div className="ml-0.5 h-6 w-px bg-gray-900/[0.08]" aria-hidden />
+          <div className="ml-0.5 hidden h-6 w-px bg-gray-900/[0.08] md:block" aria-hidden />
 
-          <SidebarAccountPanel
-            placement="header"
-            companyName={companyName}
-            userName={userName}
-            companySlug={companySlug}
-            overwatchActive={overwatchActive}
-            onLogout={handleLogout}
-            onQuitOverwatch={handleQuitOverwatch}
-          />
+          <div className="hidden md:block">{accountPanel}</div>
         </div>
       </div>
 

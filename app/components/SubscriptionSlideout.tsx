@@ -10,6 +10,7 @@ import {
 } from './ClientStandardNotesPicker'
 import { useCompanyCountryCode } from '../hooks/useCompanyCountryCode'
 import TimePicker from './TimePicker'
+import DurationField from './items/DurationField'
 import { SchedulePanel, ForecastPanel } from './SubscriptionPanels'
 import {
   DAY_NAMES,
@@ -550,21 +551,12 @@ export default function SubscriptionSlideout({
                           </button>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 bg-white/60 px-2.5 py-1 rounded-lg border border-gray-200/50">
-                        <span className="text-xs text-gray-500">{t('app.subscription.time')}</span>
-                        {editingDuration === service.id ? (
-                          <input autoFocus type="number" defaultValue={service.customDuration}
-                            onBlur={e => finishEditingDuration(service.id, e.target.value)}
-                            onKeyPress={e => e.key === 'Enter' && finishEditingDuration(service.id, e.currentTarget.value)}
-                            className="text-xs text-accent-600 bg-white border border-accent-400 rounded px-1.5 py-0.5 w-14 focus:outline-none"
-                          />
-                        ) : (
-                          <button onClick={() => setEditingDuration(service.id)}
-                            className="text-xs font-semibold text-accent-600 hover:text-accent-700 underline decoration-1 underline-offset-2">
-                            {service.customDuration}min.
-                          </button>
-                        )}
-                      </div>
+                      <DurationField
+                        variant="chip"
+                        value={Number(service.customDuration) || 0}
+                        onChange={(m) => finishEditingDuration(service.id, String(m))}
+                        label={service.title || t('app.subscription.time')}
+                      />
                       <button onClick={() => removeService(service.id)}
                         className="text-gray-400 hover:text-red-600 transition-all p-1.5 rounded-lg hover:bg-red-50">
                         <XMarkIcon className="w-4 h-4" />

@@ -1,12 +1,11 @@
 'use client'
 
 import { useState, useEffect, Suspense } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { EyeIcon, EyeSlashIcon, CheckCircleIcon } from '@heroicons/react/24/outline'
 import { apiUrl } from '../utils/api'
-import DarkAuthShell from '../components/DarkAuthShell'
+import DarkAuthShell, { AuthFrame } from '../components/DarkAuthShell'
 import {
   applySingleCompanyAutoSelect,
   getDashboardHref,
@@ -226,21 +225,8 @@ function LoginForm() {
 
   return (
     <DarkAuthShell>
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center px-4 py-10 pt-safe pb-safe">
-        <div className="w-full max-w-sm">
-          {/* Brand */}
-          <div className="mb-8 text-center">
-            <Link href="/" className="inline-flex items-center justify-center">
-              <Image
-                src="/images/brand/logo-header-white.png"
-                alt="PathPilo"
-                width={160}
-                height={50}
-                priority
-                className="mx-auto mb-8 h-10 w-auto"
-              />
-            </Link>
-
+      <AuthFrame>
+          <div className="mb-7 text-center">
             {view === 'login' && (
               <>
                 <h1 className="text-2xl font-bold tracking-tight text-white">
@@ -249,8 +235,8 @@ function LoginForm() {
                 <p className="mt-1.5 text-sm leading-relaxed text-gray-300">
                   {inviteToken
                     ? inviteForExistingAccount
-                      ? "Enter your password below — we'll connect you to the company from your invite."
-                      : "Sign in with this email and password — we'll add you to the company from your invite."
+                      ? "Enter your password and we'll connect you to the company from your invite."
+                      : "Sign in with this email and we'll add you to the company from your invite."
                     : 'Sign in to your PathPilo account'}
                 </p>
               </>
@@ -258,7 +244,7 @@ function LoginForm() {
             {view === 'forgot' && (
               <>
                 <h1 className="text-2xl font-bold tracking-tight text-white">Forgot password?</h1>
-                <p className="mt-1.5 text-sm text-gray-300">No worries — we&apos;ll email you a reset link.</p>
+                <p className="mt-1.5 text-sm text-gray-300">No worries. We&apos;ll email you a reset link.</p>
               </>
             )}
             {view === 'forgot-sent' && (
@@ -271,7 +257,7 @@ function LoginForm() {
 
           {/* ── FORGOT PASSWORD – success ──────────────────────────── */}
           {view === 'forgot-sent' && (
-            <div className="rounded-3xl bg-white p-8 text-center shadow-2xl shadow-black/40 ring-1 ring-white/10">
+            <div className="rounded-3xl bg-white p-6 sm:p-8 text-center shadow-2xl shadow-black/40 ring-1 ring-white/10">
               <div className="w-14 h-14 bg-accent-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
                 <CheckCircleIcon className="w-8 h-8 text-accent-500" />
               </div>
@@ -289,7 +275,7 @@ function LoginForm() {
 
           {/* ── FORGOT PASSWORD – request form ────────────────────── */}
           {view === 'forgot' && (
-            <div className="rounded-3xl bg-white p-8 shadow-2xl shadow-black/40 ring-1 ring-white/10">
+            <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-2xl shadow-black/40 ring-1 ring-white/10">
               {forgotError && (
                 <div className="mb-5 p-4 bg-red-50 border border-red-200 rounded-xl">
                   <p className="text-red-800 text-sm">{forgotError}</p>
@@ -340,14 +326,14 @@ function LoginForm() {
           {/* ── LOGIN FORM ────────────────────────────────────────── */}
           {view === 'login' && (
             <>
-              <div className="rounded-3xl bg-white p-8 shadow-2xl shadow-black/40 ring-1 ring-white/10">
+              <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-2xl shadow-black/40 ring-1 ring-white/10">
                 {!error && showSessionExpired && (
                   <div className="mb-6 p-4 bg-blue-50 border border-blue-200 rounded-xl">
                     <div className="flex items-center gap-2">
                       <svg className="w-4 h-4 text-blue-400 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                       </svg>
-                      <p className="text-blue-800 text-sm">Your session expired — please sign in again.</p>
+                      <p className="text-blue-800 text-sm">Your session expired. Please sign in again.</p>
                     </div>
                   </div>
                 )}
@@ -473,8 +459,7 @@ function LoginForm() {
           <p className="mt-5 text-center text-xs text-gray-500">
             © {new Date().getFullYear()} PathPilo
           </p>
-        </div>
-      </div>
+      </AuthFrame>
     </DarkAuthShell>
   )
 }

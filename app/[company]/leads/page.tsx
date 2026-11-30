@@ -1,12 +1,12 @@
 'use client'
 
 import { Suspense } from 'react'
-import PipelineView from '@/app/components/pipeline/PipelineView'
+import RequestsInbox from '@/app/components/requests/RequestsInbox'
 
 export default function LeadsPage() {
   return (
     <Suspense fallback={null}>
-      <PipelineView initialStage="lead" legacyKind="lead" />
+      <RequestsInbox legacyKind="lead" />
     </Suspense>
   )
 }

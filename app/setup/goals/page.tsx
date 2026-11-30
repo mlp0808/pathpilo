@@ -44,7 +44,7 @@ export default function GoalsSetupPage() {
     <SetupWizardLayout
       step={2}
       title="What do you want to use PathPilo for?"
-      description="Pick anything that sounds like you. This just helps us point you at the right features — you can change your mind later."
+      description="Pick all that fit. You can change this later."
       onBack={() => router.push('/setup/company')}
     >
       <div className="space-y-5">

@@ -40,9 +40,9 @@ const ROADMAP_COUNT_QUERIES = {
   // Sales pipeline: lead form → leads → offers → confirmed bookings.
   lead_form_enabled: `SELECT CASE WHEN COALESCE(leads_enabled, FALSE) THEN 1 ELSE 0 END::int AS n
                       FROM companies WHERE id = $1`,
-  leads: `SELECT COUNT(*)::int AS n FROM leads WHERE company_id = $1`,
+  leads: `SELECT COUNT(*)::int AS n FROM leads WHERE company_id = $1 AND COALESCE(source, '') <> 'offer'`,
   leads_handled: `SELECT COUNT(*)::int AS n FROM leads
-                  WHERE company_id = $1 AND COALESCE(status, 'new') <> 'new'`,
+                  WHERE company_id = $1 AND COALESCE(status, 'new') <> 'new' AND COALESCE(source, '') <> 'offer'`,
   offers_sent: `SELECT COUNT(*)::int AS n FROM offers
                 WHERE company_id = $1
                   AND (sent_at IS NOT NULL OR status IN ('sent', 'accepted', 'declined'))`,

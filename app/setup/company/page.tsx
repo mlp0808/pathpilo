@@ -197,8 +197,8 @@ export default function CompanySetupPage() {
   return (
     <SetupWizardLayout
       step={1}
-      title="Tell us about your company"
-      description="This names your workspace and tailors PathPilo to the work you do."
+      title="Your company"
+      description="A few basics to set up your workspace."
     >
       <form onSubmit={handleSubmit} className="space-y-5">
         {error && (

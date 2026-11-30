@@ -110,7 +110,8 @@ export default function PublicOfferPage() {
   const isDeclined = doc.status === 'declined'
   const isExpired = !isAccepted && !isDeclined && !!doc.validUntil && String(doc.validUntil).slice(0, 10) < todayYmd()
   const isOpen = !isAccepted && !isDeclined && !isExpired
-  const canAccept = isOpen && (doc.days.length === 0 || !!selected)
+  const pdfMode = doc.delivery === 'pdf'
+  const canAccept = isOpen && !pdfMode && (doc.days.length === 0 || !!selected)
   const total = formatDocMoney(doc.total, doc.currency, doc.moneyLocale || doc.locale)
   const acceptLabel = doc.days.length > 0 && selected
     ? `${L('acceptOn')} ${formatDay(selected, doc.locale, { weekday: 'short', day: 'numeric', month: 'short' })}`
@@ -148,6 +149,58 @@ export default function PublicOfferPage() {
     </div>
   ) : isExpired ? (
     <div className="px-6 py-6 text-center text-sm font-semibold text-gray-500 sm:px-10">{L('expired')}</div>
+  ) : pdfMode ? (
+    <div className="px-6 py-6 sm:px-10">
+      {doc.days.length > 0 && (
+        <>
+          <p className="mb-3 text-sm font-semibold text-gray-900">{L('suggestedDays')}</p>
+          <div className="flex flex-wrap gap-2">
+            {doc.days.map(d => (
+              <span key={d.date} className="rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-900">
+                {formatDay(d.date, doc.locale, { weekday: 'long', day: 'numeric', month: 'short' })}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      <p className="mt-4 text-sm text-gray-600">{L('pdfReply')}</p>
+      {error && <p className="mt-3 text-sm font-medium text-red-600">{error}</p>}
+      {declining ? (
+        <div className="mt-5 rounded-2xl border border-gray-200 bg-gray-50/60 p-4">
+          <p className="text-sm font-semibold text-gray-900">{L('declineTitle')}</p>
+          <textarea
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+            rows={2}
+            placeholder={L('declineReason')}
+            className="mt-2 w-full resize-none rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm outline-none focus:border-gray-400"
+          />
+          <div className="mt-3 flex justify-end gap-2">
+            <button type="button" onClick={() => setDeclining(false)} className="rounded-lg px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100">
+              {L('cancel')}
+            </button>
+            <button
+              type="button"
+              onClick={decline}
+              disabled={submitting || preview}
+              className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-semibold text-gray-900 hover:bg-gray-50 disabled:opacity-40"
+            >
+              {L('declineConfirm')}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => setDeclining(true)}
+            className="text-sm font-medium text-gray-400 underline-offset-4 transition hover:text-gray-700 hover:underline"
+          >
+            {L('decline')}
+          </button>
+        </div>
+      )}
+    </div>
   ) : (
     <div className="px-6 py-6 sm:px-10">
       {doc.days.length > 0 && (
@@ -240,10 +293,18 @@ export default function PublicOfferPage() {
             Preview
           </div>
         )}
+        <div className="mb-2 flex justify-end">
+          <a
+            href={apiUrl(`/public/offers/${encodeURIComponent(token)}/pdf`)}
+            className="rounded-lg px-2.5 py-1.5 text-xs font-semibold text-gray-500 transition hover:bg-white hover:text-gray-900"
+          >
+            {L('downloadPdf')}
+          </a>
+        </div>
         <OfferDocument data={doc}>{panel}</OfferDocument>
       </div>
 
-      {isOpen && !declining && (
+      {isOpen && !pdfMode && !declining && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-gray-200 bg-white/95 px-4 pb-[max(env(safe-area-inset-bottom),12px)] pt-3 backdrop-blur sm:hidden">
           <div className="flex items-center gap-3">
             <div className="min-w-0">

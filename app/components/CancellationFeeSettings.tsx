@@ -6,6 +6,14 @@ import { formatMoney } from '../config/countryRules'
 import { useCompanyCountryCode } from '../hooks/useCompanyCountryCode'
 import { useAppI18n } from './I18nProvider'
 import { requestGuidesRefresh } from '../config/guideEvents'
+import {
+  SettingsSection,
+  SettingsRow,
+  SettingsToggle,
+  SettingsInput,
+  SettingsButton,
+  SettingsErrorNote,
+} from './settings/SettingsUI'
 
 type FeeSettings = {
   enabled: boolean
@@ -15,8 +23,9 @@ type FeeSettings = {
 }
 
 /**
- * Cancellation fee as a normal-looking catalog row on the Items page,
- * with an enable/disable switch instead of archive/edit actions.
+ * Cancellation fee, shown as a section on the Invoices settings page. The fee
+ * is backed by a hidden system item, so it can be added to a cancelled job and
+ * invoiced like any other line.
  */
 export default function CancellationFeeSettings() {
   const { t } = useAppI18n()
@@ -85,22 +94,20 @@ export default function CancellationFeeSettings() {
       requestGuidesRefresh()
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Failed to save')
-      // Revert toggle if the enable flip failed.
       if (settings) setDraftEnabled(!!settings.enabled)
     } finally {
       setSaving(false)
     }
   }
 
-  const toggleEnabled = () => {
-    const enabled = !draftEnabled
-    setDraftEnabled(enabled)
+  const parsedPrice = () => {
     const price = parseFloat(draftPrice)
-    void persist({
-      enabled,
-      title: draftTitle,
-      price: Number.isFinite(price) && price >= 0 ? price : 0,
-    })
+    return Number.isFinite(price) && price >= 0 ? price : 0
+  }
+
+  const toggleEnabled = (enabled: boolean) => {
+    setDraftEnabled(enabled)
+    void persist({ enabled, title: draftTitle, price: parsedPrice() })
   }
 
   const saveEdits = () => {
@@ -112,103 +119,87 @@ export default function CancellationFeeSettings() {
     void persist({ enabled: draftEnabled, title: draftTitle, price })
   }
 
-  if (loading && !settings) {
-    return (
-      <div className="mt-8 overflow-hidden rounded-lg border border-gray-200 bg-white px-6 py-4 text-sm text-gray-500 shadow-sm">
-        {t('app.items.feeLoading', 'Loading cancellation fee…')}
-      </div>
-    )
-  }
-
   return (
-    <section className="mt-8">
-      <div className="mb-3">
-        <h2 className="text-sm font-semibold text-gray-900">
-          {t('app.items.feeTitle', 'Cancellation fee')}
-        </h2>
-        <p className="mt-0.5 text-xs text-gray-500 max-w-xl">
-          {t(
-            'app.items.feeHint',
-            'Allow a cancellation fee to be charged when a client cancels too late.',
-          )}
-        </p>
-      </div>
-
-      <div className="overflow-hidden rounded-lg border border-gray-200 bg-white shadow-sm ring-1 ring-black/5">
-        <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:gap-4 sm:px-6">
-          <div className="min-w-0 flex-1">
-            <input
-              type="text"
-              value={draftTitle}
-              onChange={(e) => {
-                setDraftTitle(e.target.value)
-                setDirty(true)
-              }}
-              className="w-full bg-transparent text-sm font-medium text-gray-900 placeholder-gray-400 focus:outline-none"
-              placeholder={t('app.items.feeName', 'Fee name')}
-            />
-          </div>
-
-          <div className="flex items-center gap-1.5 sm:w-36">
-            <input
-              type="number"
-              min="0"
-              step="0.01"
-              value={draftPrice}
-              onChange={(e) => {
-                setDraftPrice(e.target.value)
-                setDirty(true)
-              }}
-              className="w-full rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-accent-500 focus:outline-none focus:ring-1 focus:ring-accent-500"
-            />
-          </div>
-
-          <div className="hidden text-xs text-gray-400 sm:block sm:w-28">
-            {formatMoney(parseFloat(draftPrice) || 0, country)}
-          </div>
-
-          <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-4">
-            {dirty && (
-              <button
-                type="button"
-                onClick={saveEdits}
-                disabled={saving}
-                className="text-xs font-semibold text-accent-600 hover:text-accent-700 disabled:opacity-50"
-              >
-                {saving ? t('app.common.saving', 'Saving…') : t('app.common.save', 'Save')}
-              </button>
-            )}
-
-            <label className="flex cursor-pointer select-none items-center gap-2">
-              <span className="text-xs font-medium text-gray-500">
-                {draftEnabled
-                  ? t('app.items.feeEnabled', 'Enabled')
-                  : t('app.items.feeDisabled', 'Disabled')}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={draftEnabled}
-                disabled={saving}
-                onClick={toggleEnabled}
-                className={[
-                  'relative h-6 w-11 rounded-full transition-colors disabled:opacity-50',
-                  draftEnabled ? 'bg-accent-500' : 'bg-gray-300',
-                ].join(' ')}
-              >
-                <span
-                  className={[
-                    'absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform',
-                    draftEnabled ? 'translate-x-5' : '',
-                  ].join(' ')}
-                />
-              </button>
-            </label>
-          </div>
+    <SettingsSection
+      title={t('app.items.feeTitle', 'Cancellation fee')}
+      description={t(
+        'app.items.feeHintSettings',
+        'Charge a fixed fee when a client cancels too late. When you cancel a job you can add the fee, and it is invoiced like any other line.',
+      )}
+      action={
+        dirty ? (
+          <SettingsButton onClick={saveEdits} disabled={saving}>
+            {saving ? t('app.common.saving', 'Saving…') : t('app.common.save', 'Save')}
+          </SettingsButton>
+        ) : undefined
+      }
+    >
+      {loading && !settings ? (
+        <div className="flex justify-center py-6">
+          <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
         </div>
-      </div>
-
-      {error && <p className="mt-2 text-sm text-red-600">{error}</p>}
-    </section>
+      ) : (
+        <>
+          <SettingsRow
+            title={t('app.items.feeOffer', 'Offer a cancellation fee')}
+            description={
+              draftEnabled
+                ? t('app.items.feeOnHint', 'Shown as an option whenever a job is cancelled.')
+                : t('app.items.feeOffHint', 'Turned off. Cancelled jobs are never charged.')
+            }
+            control={
+              <SettingsToggle
+                checked={draftEnabled}
+                onChange={toggleEnabled}
+                disabled={saving}
+                label={t('app.items.feeTitle', 'Cancellation fee')}
+              />
+            }
+          />
+          <SettingsRow
+            htmlFor="cancellation-fee-title"
+            title={t('app.items.feeName', 'Fee name')}
+            description={t('app.items.feeNameHint', 'The line text your client sees on the invoice.')}
+            control={
+              <SettingsInput
+                id="cancellation-fee-title"
+                type="text"
+                value={draftTitle}
+                onChange={(e) => {
+                  setDraftTitle(e.target.value)
+                  setDirty(true)
+                }}
+                className="w-full sm:w-56"
+              />
+            }
+          />
+          <SettingsRow
+            htmlFor="cancellation-fee-price"
+            title={t('app.items.feeAmount', 'Amount')}
+            description={formatMoney(parsedPrice(), country)}
+            control={
+              <SettingsInput
+                id="cancellation-fee-price"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="0.01"
+                value={draftPrice}
+                onChange={(e) => {
+                  setDraftPrice(e.target.value)
+                  setDirty(true)
+                }}
+                className="w-full sm:w-32"
+              />
+            }
+          />
+        </>
+      )}
+      {error && (
+        <div className="mt-3">
+          <SettingsErrorNote>{error}</SettingsErrorNote>
+        </div>
+      )}
+    </SettingsSection>
   )
 }

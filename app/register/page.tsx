@@ -1,13 +1,12 @@
 'use client'
 
 import { useState, useEffect, Suspense, useCallback } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
+import { CheckIcon, EyeIcon, EyeSlashIcon } from '@heroicons/react/24/outline'
 import { apiUrl } from '../utils/api'
 import { clearClientLocaleStorage, normalizeLocale, UI_LOCALE_STORAGE_KEY } from '../i18n'
-import DarkAuthShell from '../components/DarkAuthShell'
+import DarkAuthShell, { AuthFrame } from '../components/DarkAuthShell'
 import {
   applySingleCompanyAutoSelect,
   getDashboardHref,
@@ -17,6 +16,65 @@ import {
   isClientLoggedIn,
 } from '../utils/sessionClient'
 import { getOwnerSetupResumePath } from '../utils/onboardingClient'
+
+// ─── Password rules ───────────────────────────────────────────────────────────
+
+const PASSWORD_RULES = [
+  { label: 'At least 8 characters', test: (p: string) => p.length >= 8 },
+  { label: 'At least 1 number', test: (p: string) => /\d/.test(p) },
+]
+
+function passwordMeetsRules(p: string) {
+  return PASSWORD_RULES.every(r => r.test(p))
+}
+
+function passwordScore(p: string): number {
+  if (!p) return 0
+  let score = 0
+  if (p.length >= 8) score++
+  if (/\d/.test(p)) score++
+  if (/[a-z]/.test(p) && /[A-Z]/.test(p)) score++
+  if (/[^A-Za-z0-9]/.test(p) || p.length >= 12) score++
+  return Math.max(1, score)
+}
+
+const STRENGTH = [
+  { label: '', bar: 'bg-gray-200', text: 'text-gray-400' },
+  { label: 'Weak', bar: 'bg-red-400', text: 'text-red-500' },
+  { label: 'Fair', bar: 'bg-amber-400', text: 'text-amber-600' },
+  { label: 'Good', bar: 'bg-lime-500', text: 'text-lime-600' },
+  { label: 'Strong', bar: 'bg-emerald-500', text: 'text-emerald-600' },
+]
+
+function PasswordChecklist({ password }: { password: string }) {
+  const score = passwordScore(password)
+  const s = STRENGTH[score]
+  return (
+    <div className="mt-2" aria-live="polite">
+      <div className="flex items-center gap-2">
+        <div className="flex flex-1 gap-1">
+          {[1, 2, 3, 4].map(i => (
+            <span key={i} className={`h-1 flex-1 rounded-full transition-colors duration-300 ${i <= score ? s.bar : 'bg-gray-200'}`} />
+          ))}
+        </div>
+        <span className={`w-12 text-right text-[11px] font-semibold ${s.text}`}>{s.label}</span>
+      </div>
+      <ul className="mt-2 space-y-1">
+        {PASSWORD_RULES.map(r => {
+          const ok = r.test(password)
+          return (
+            <li key={r.label} className={`flex items-center gap-1.5 text-xs transition-colors duration-200 ${ok ? 'text-emerald-600' : 'text-gray-400'}`}>
+              <span className={`flex h-3.5 w-3.5 items-center justify-center rounded-full transition-colors duration-200 ${ok ? 'bg-emerald-500 text-white' : 'border border-gray-300'}`}>
+                {ok && <CheckIcon className="h-2.5 w-2.5" strokeWidth={3} />}
+              </span>
+              {r.label}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
 
 // ─── Funnel tracking ──────────────────────────────────────────────────────────
 
@@ -327,13 +385,11 @@ function RegisterForm() {
 
     return (
       <DarkAuthShell>
-        <div className="flex min-h-[100dvh] flex-col items-center justify-center px-4 py-10 pt-safe pb-safe">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <Link href="/"><Image src="/images/brand/logo-header-white.png" alt="PathPilo" width={160} height={50} priority className="h-10 w-auto mx-auto mb-6" /></Link>
+        <AuthFrame className="max-w-md">
+          <div className="text-center mb-7">
             <p className="text-gray-300">Signed in as <span className="font-semibold text-white">{displayName}</span></p>
           </div>
-          <div className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-8 space-y-3">
+          <div className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-6 sm:p-8 space-y-3">
             {hasAppWorkspace(user) && merged.map(c => (
               <a key={c.id} href={`/${c.slug}/dashboard`} className="flex w-full items-center justify-between rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm font-medium text-primary-800 hover:border-accent-300 hover:bg-accent-50 transition">
                 <span>{c.name}</span><span className="text-accent-600">→</span>
@@ -345,8 +401,7 @@ function RegisterForm() {
               Log out
             </button>
           </div>
-        </div>
-      </div>
+        </AuthFrame>
       </DarkAuthShell>
     )
   }
@@ -357,15 +412,13 @@ function RegisterForm() {
     const isValid = verificationCode.trim().length === 6
     return (
       <DarkAuthShell>
-        <div className="flex min-h-[100dvh] flex-col items-center justify-center px-4 py-10 pt-safe pb-safe">
-        <div className="w-full max-w-sm">
-          <div className="text-center mb-8">
-            <Link href="/"><Image src="/images/brand/logo-header-white.png" alt="PathPilo" width={160} height={50} priority className="h-10 w-auto mx-auto mb-8" /></Link>
+        <AuthFrame>
+          <div className="text-center mb-7">
             <h1 className="text-2xl font-bold text-white tracking-tight">Check your email</h1>
             <p className="mt-2 text-gray-300 text-sm">{codeSentMsg || `We sent a code to ${email}`}</p>
           </div>
 
-          <form onSubmit={handleVerifySubmit} className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-8 space-y-5">
+          <form onSubmit={handleVerifySubmit} className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-6 sm:p-8 space-y-5">
             {codeError && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{codeError}</div>
             )}
@@ -402,8 +455,7 @@ function RegisterForm() {
                 className="text-xs font-semibold text-accent-700 hover:text-accent-800 transition">Resend code</button>
             </div>
           </form>
-        </div>
-      </div>
+        </AuthFrame>
       </DarkAuthShell>
     )
   }
@@ -412,17 +464,14 @@ function RegisterForm() {
 
   const formIsValid = formData.firstName && formData.lastName && formData.password &&
     formData.confirmPassword && formData.acceptTerms && formData.password === formData.confirmPassword &&
-    formData.password.length >= 8
+    passwordMeetsRules(formData.password)
 
   const isInvite = !!inviteToken
 
   return (
     <DarkAuthShell>
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center px-4 py-10 pt-safe pb-safe">
-      <div className="w-full max-w-sm">
-        {/* Logo + headline */}
-        <div className="text-center mb-8">
-          <Link href="/"><Image src="/images/brand/logo-header-white.png" alt="PathPilo" width={160} height={50} priority className="h-10 w-auto mx-auto mb-8" /></Link>
+      <AuthFrame>
+        <div className="text-center mb-7">
           <h1 className="text-2xl font-bold text-white tracking-tight transition-all duration-300">
             {!detailsOpen
               ? (inviteToken ? 'Accept your invitation' : 'Create your account')
@@ -436,7 +485,7 @@ function RegisterForm() {
         </div>
 
         <div
-          className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-8"
+          className="bg-white rounded-3xl shadow-2xl shadow-black/40 ring-1 ring-white/10 p-6 sm:p-8"
           style={{ transition: `box-shadow ${EXPAND_MS}ms ${EXPAND_EASE}` }}
         >
           {/* General form errors */}
@@ -530,6 +579,7 @@ function RegisterForm() {
                         {showPassword ? <EyeSlashIcon className="h-5 w-5" /> : <EyeIcon className="h-5 w-5" />}
                       </button>
                     </div>
+                    <PasswordChecklist password={formData.password} />
                   </div>
 
                   {/* Confirm password */}
@@ -610,9 +660,8 @@ function RegisterForm() {
         <p className="mt-5 text-center text-xs text-gray-500">
           © {new Date().getFullYear()} PathPilo
         </p>
-      </div>
-    </div>
-      </DarkAuthShell>
+      </AuthFrame>
+    </DarkAuthShell>
   )
 }
 

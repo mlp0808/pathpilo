@@ -43,7 +43,7 @@ export default function SetupWizardLayout({
         {title}
       </h1>
       {description && (
-        <p className="mt-2.5 text-sm leading-relaxed text-white/50 max-w-sm">
+        <p className="mt-2 text-sm leading-relaxed text-white/50 max-w-sm">
           {description}
         </p>
       )}
@@ -60,8 +60,8 @@ export default function SetupWizardLayout({
 
   return (
     <DarkAuthShell>
-      <div className="min-h-screen min-h-[100dvh] flex flex-col items-center px-4 sm:px-6 pt-8 sm:pt-12 pb-20">
-        <div className="mb-8 sm:mb-10 w-full max-w-3xl lg:max-w-4xl">
+      <div className="min-h-screen min-h-[100dvh] flex flex-col items-center px-4 sm:px-6 pt-safe pb-20">
+        <div className="mt-6 mb-6 sm:mt-12 sm:mb-10 w-full max-w-3xl lg:max-w-4xl">
           <Link href="/" className="inline-block">
             <Image
               src="/images/brand/logo-header-white.png"
@@ -69,7 +69,7 @@ export default function SetupWizardLayout({
               width={130}
               height={40}
               priority
-              className="h-8 w-auto"
+              className="h-6 w-auto opacity-60 sm:h-8 sm:opacity-100"
             />
           </Link>
         </div>
@@ -79,7 +79,7 @@ export default function SetupWizardLayout({
           <div className="lg:w-[220px] xl:w-[240px] flex-none mb-6 lg:mb-0">
             {heading}
 
-            <ol className="mt-7 space-y-2.5">
+            <ol className="mt-7 hidden space-y-2.5 lg:block">
               {SETUP_WIZARD_STEPS.map((s) => {
                 const isCurrent = s.id === step
                 const isDone = s.id < step
@@ -111,7 +111,7 @@ export default function SetupWizardLayout({
               <button
                 type="button"
                 onClick={onBack}
-                className="mt-7 flex items-center gap-2 text-sm text-white/35 hover:text-white/65 transition-colors"
+                className="mt-4 lg:mt-7 flex items-center gap-2 text-sm text-white/35 hover:text-white/65 transition-colors"
               >
                 <ArrowLeftIcon className="h-3.5 w-3.5" />
                 {backLabel}

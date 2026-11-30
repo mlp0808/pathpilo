@@ -85,7 +85,7 @@ export default function MapPlannerPanel({
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <div className="flex-shrink-0 px-3 pt-2">
+      <div className="hidden flex-shrink-0 px-3 pt-2 lg:block">
         <MapMonthCalendar
           selectedDate={date}
           selectionMode="navigate"

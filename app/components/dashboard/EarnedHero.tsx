@@ -52,7 +52,7 @@ export default function EarnedHero({
         </div>
       </div>
 
-      <div className="mt-4 h-52 px-3 sm:h-60 sm:px-4">
+      <div className="mt-4 h-52 px-3 pb-3 sm:h-60 sm:px-4 lg:h-auto lg:min-h-[15rem] lg:flex-1">
         {empty ? (
           <GhostChart
             message={

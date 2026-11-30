@@ -146,7 +146,7 @@ export default function MapSearch({
           bg-white/90 backdrop-blur-xl
           border border-white/70
           shadow-[0_8px_32px_rgba(15,23,42,0.12),0_1px_0_rgba(255,255,255,0.8)_inset]
-          px-5 py-3.5
+          h-11 px-4 lg:h-12 lg:px-5
           ring-1 ring-black/[0.04]
         `
         }
@@ -163,7 +163,7 @@ export default function MapSearch({
           className={
             compact
               ? 'w-full bg-transparent text-[13px] font-medium text-gray-900 placeholder-gray-400 outline-none'
-              : 'w-full bg-transparent text-[15px] font-medium text-gray-900 placeholder-gray-400 outline-none'
+              : 'w-full min-w-0 bg-transparent text-base font-medium text-gray-900 placeholder-gray-400 outline-none lg:text-[15px]'
           }
         />
         {loading && (

@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic'
 import { BookOpenIcon, ChevronUpDownIcon, ChevronUpIcon, XMarkIcon } from '@heroicons/react/24/outline'
 import { TrophyIcon } from '@heroicons/react/24/solid'
 import { useGuides, isStepDone } from './useGuides'
-import { GuidePicker, StepTrack, useJustCompleted, usePopover } from './GuideProgress'
+import { GuidePicker, StepTrack, TrophyRing, useJustCompleted, usePopover } from './GuideProgress'
 import type { GuideStartAt } from './GuideViewer'
 import { GUIDES_OPEN_EVENT } from '../../config/guideEvents'
 
@@ -190,11 +190,20 @@ export default function GuideBanner({
           <button
             type="button"
             onClick={openActive}
-            className="w-28 shrink-0 sm:w-40"
+            className="shrink-0 sm:w-40"
             aria-label="Open guide"
             title="Open guide"
           >
+            <span className="sm:hidden">
+              <TrophyRing
+                done={activeGuide.doneCount}
+                total={activeGuide.total}
+                complete={activeGuide.complete}
+                justDone={justDone}
+              />
+            </span>
             <StepTrack
+              className="hidden sm:flex"
               done={doneFlags}
               current={activeGuide.nextStepIndex}
               complete={activeGuide.complete}

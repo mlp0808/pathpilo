@@ -12,18 +12,20 @@ import { ErrorNote, Skeleton } from '../../components/insights/ui'
 import EarnedHero from '../../components/dashboard/EarnedHero'
 import RightNow, { attentionItems } from '../../components/dashboard/RightNow'
 import { ClientsCard, JobsCard, SalesCard, SubscriptionsCard, TeamCard } from '../../components/dashboard/AreaCards'
+import TeamCalendar from '../../components/dashboard/TeamCalendar'
 import { requestGuidesRefresh } from '../../config/guideEvents'
 
 const AddClientModal = dynamic(() => import('../../components/AddClientModal'), { ssr: false })
 const CreateJob = dynamic(() => import('../../components/CreateJob'), { ssr: false })
+const JobViewSlideout = dynamic(() => import('../../components/JobViewSlideout'), { ssr: false })
 
 type Composer = 'client' | 'job' | 'subscription' | null
 
 function DashboardSkeleton() {
   return (
     <div className="space-y-4 sm:space-y-5">
-      <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
-        <Skeleton className="h-[420px] lg:col-span-2" />
+      <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_29rem]">
+        <Skeleton className="h-[420px]" />
         <Skeleton className="h-[420px]" />
       </div>
       <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
@@ -42,6 +44,10 @@ export default function DashboardPage() {
 
   const [period, setPeriod, periodReady] = usePeriod()
   const [composer, setComposer] = useState<Composer>(null)
+  const [jobPrefill, setJobPrefill] = useState<{ date: string; userId: number | null } | null>(null)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [openJob, setOpenJob] = useState<any>(null)
+  const [calendarKey, setCalendarKey] = useState(0)
   const money = useMoneyFormatter()
 
   const { data, loading, error, reload } = useInsights<DashboardData>(
@@ -83,6 +89,8 @@ export default function DashboardPage() {
 
   const created = () => {
     setComposer(null)
+    setJobPrefill(null)
+    setCalendarKey((k) => k + 1)
     requestGuidesRefresh()
     reload()
   }
@@ -95,7 +103,7 @@ export default function DashboardPage() {
             <h1 className="text-xl font-bold tracking-tight text-gray-900 sm:text-2xl">{greeting}</h1>
             <p className="mt-0.5 text-sm text-gray-500">
               {fresh
-                ? `Welcome to PathPilo. This is where ${companyName} comes together — it fills in as you work.`
+                ? `Welcome to PathPilo. This is where ${companyName} comes together, and it fills in as you work.`
                 : `Here is how ${companyName} is doing.`}
             </p>
           </div>
@@ -108,9 +116,8 @@ export default function DashboardPage() {
           !error && <DashboardSkeleton />
         ) : (
           <div className={`space-y-4 transition-opacity duration-200 sm:space-y-5 ${loading ? 'opacity-60' : ''}`}>
-            <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+            <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_26rem] xl:grid-cols-[minmax(0,1fr)_29rem]">
               <EarnedHero
-                className="lg:col-span-2"
                 earned={data.earned}
                 unit={data.range.unit}
                 period={period}
@@ -127,6 +134,20 @@ export default function DashboardPage() {
                 fresh={fresh}
                 money={money}
                 onNewJob={() => setComposer('job')}
+                calendar={
+                  !fresh && (
+                    <TeamCalendar
+                      base={base}
+                      currentUserId={user.id}
+                      refreshKey={calendarKey}
+                      onOpenJob={setOpenJob}
+                      onAddJob={(date, userId) => {
+                        setJobPrefill({ date, userId })
+                        setComposer('job')
+                      }}
+                    />
+                  )
+                }
               />
             </div>
 
@@ -174,8 +195,28 @@ export default function DashboardPage() {
       )}
 
       {(composer === 'job' || composer === 'subscription') && (
-        <CreateJob isOpen mode={composer} onClose={() => setComposer(null)} onJobCreated={created} />
+        <CreateJob
+          isOpen
+          mode={composer}
+          initialDate={composer === 'job' ? jobPrefill?.date ?? null : null}
+          initialAssignedUserId={composer === 'job' ? jobPrefill?.userId ?? null : null}
+          onClose={() => {
+            setComposer(null)
+            setJobPrefill(null)
+          }}
+          onJobCreated={created}
+        />
       )}
+
+      <JobViewSlideout
+        isOpen={!!openJob}
+        job={openJob}
+        onClose={() => setOpenJob(null)}
+        onJobUpdated={() => {
+          setCalendarKey((k) => k + 1)
+          reload()
+        }}
+      />
     </AppLayout>
   )
 }

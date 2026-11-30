@@ -13,6 +13,7 @@ import JobViewSlideout from '@/app/components/JobViewSlideout'
 import AddClientModal from '@/app/components/AddClientModal'
 import ConfirmModal from '@/app/components/ConfirmModal'
 import DayRoutePanel from '@/app/components/DayRoutePanel'
+import MobileSchedule, { type MobileScheduleView } from '@/app/components/schedule/MobileSchedule'
 import MobileRouteSheet from '@/app/components/MobileRouteSheet'
 import RouteAddSearch, {
   ROUTE_MAP_GLASS_PANEL,
@@ -21,8 +22,9 @@ import RouteAddSearch, {
   type RouteSearchClient,
   type RouteLocationPick,
 } from '@/app/components/RouteAddSearch'
-import WeekPlanPanel from '@/app/components/WeekPlanPanel'
+import WeekTimeline from '@/app/components/schedule/WeekTimeline'
 import WorkDriveDayBar from '@/app/components/jobs/WorkDriveDayBar'
+import { LOAD_LEGEND, LOAD_TINT, loadLevel } from '@/app/components/schedule/loadScale'
 import CreateAppointment, { CATEGORY_OPTIONS as APPT_CATEGORY_OPTIONS, type AppointmentPayload } from '@/app/components/CreateAppointment'
 import { apiUrl } from '@/app/utils/api'
 import { mapboxCountryParam } from '@/app/utils/companyCountry'
@@ -34,7 +36,7 @@ import { getEmailTemplate } from '@/app/utils/emailTemplates'
 import { useParams, useSearchParams, useRouter } from 'next/navigation'
 import { useAppI18n } from '@/app/components/I18nProvider'
 import Link from 'next/link'
-import { CheckIcon, PlusIcon, UserCircleIcon, DocumentTextIcon, ClockIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CalendarDaysIcon, EllipsisHorizontalIcon, ArchiveBoxArrowDownIcon, UserIcon, ArrowTrendingUpIcon } from '@heroicons/react/24/outline'
+import { CheckIcon, PlusIcon, UserCircleIcon, DocumentTextIcon, ClockIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CalendarDaysIcon, EllipsisHorizontalIcon, ArchiveBoxArrowDownIcon, UserIcon, ViewColumnsIcon, Bars3BottomLeftIcon } from '@heroicons/react/24/outline'
 import type { UserRoute, RouteJob, IsolatedRouteSeg } from '@/app/components/RouteMap'
 import {
   buildDayJobsFingerprint,
@@ -437,6 +439,21 @@ function JobsPageContent() {
     if (v === 'month' || v === 'year' || v === 'week') return v
     return 'week'
   })
+  // Phones open the schedule as a swipeable single-day agenda (no map); the
+  // week/month/year grids stay one tap away.
+  const [isPhone, setIsPhone] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 767px)')
+    const onChange = () => setIsPhone(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const [phoneView, setPhoneView] = useState<MobileScheduleView>(() => {
+    const v = searchParams.get('view')
+    return v === 'week' || v === 'month' ? v : 'day'
+  })
+  const showPhoneAgenda = isPhone && viewMode !== 'day' && viewMode !== 'year'
   
   // Drag and drop state
   const [draggedJob, setDraggedJob] = useState<any>(null)
@@ -506,7 +523,18 @@ function JobsPageContent() {
   const [dayOptimizing, setDayOptimizing] = useState(false)
   const [optimizeNotice, setOptimizeNotice] = useState<string | null>(null)
   const optimizeNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [weekPlanOpen, setWeekPlanOpen] = useState(false)
+  const [weekLayout, setWeekLayout] = useState<'columns' | 'timeline'>('columns')
+  useEffect(() => {
+    try {
+      if (localStorage.getItem('vevago_week_layout') === 'timeline') setWeekLayout('timeline')
+    } catch {}
+  }, [])
+  const changeWeekLayout = (layout: 'columns' | 'timeline') => {
+    setWeekLayout(layout)
+    try {
+      localStorage.setItem('vevago_week_layout', layout)
+    } catch {}
+  }
   const [dayGeocodingCount, setDayGeocodingCount] = useState(0)
   const [hoveredJobId, setHoveredJobId] = useState<number | string | null>(null)
   const hoverClearTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -2068,6 +2096,23 @@ function JobsPageContent() {
         return `${mins}m`
     }
     
+    // Expected arrival per job for the visible month grid.
+    const [monthArrivals, setMonthArrivals] = useState<Record<string, string>>({})
+    const monthRangeKey = viewMode === 'month'
+        ? (() => { const d = getMonthDays(); return `${toLocalDateString(d[0])}|${toLocalDateString(d[d.length - 1])}` })()
+        : ''
+    useEffect(() => {
+        if (!monthRangeKey) return
+        const [from, to] = monthRangeKey.split('|')
+        let alive = true
+        const token = localStorage.getItem('token')
+        fetch(apiUrl(`/jobs/arrivals?start_date=${from}&end_date=${to}`), { headers: { Authorization: `Bearer ${token}` } })
+            .then((r) => (r.ok ? r.json() : null))
+            .then((d) => { if (alive && d?.arrivals) setMonthArrivals(d.arrivals) })
+            .catch(() => {})
+        return () => { alive = false }
+    }, [monthRangeKey, jobs])
+
     // Drag and drop handlers
     const handleDragStart = (e: React.DragEvent, job: any) => {
         e.stopPropagation()
@@ -3481,30 +3526,30 @@ function JobsPageContent() {
                 {/* Top Bar â hidden in day view (calendar nav lives on the map overlay).
                     Mobile-first: arrows + label form the first row; the user pill and
                     view switcher are full-width on a second row so they breathe. */}
-                {viewMode !== 'day' && <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
+                {viewMode !== 'day' && !showPhoneAgenda && <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between md:gap-4">
                     {/* Row 1: nav arrows + Today + month/year + pending pill */}
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
                         <button
                             onClick={viewMode === 'month' ? goToPreviousMonth : goToPreviousWeek}
-                            className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 active:bg-gray-200 transition-colors flex-shrink-0"
+                            className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-50 active:bg-gray-100 transition-colors flex-shrink-0"
                             aria-label={viewMode === 'month' ? t('app.jobsPage.prevMonth') : t('app.jobsPage.prevWeek')}
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                         </button>
                         <button
                             onClick={viewMode === 'month' ? goToNextMonth : goToNextWeek}
-                            className="w-9 h-9 sm:w-8 sm:h-8 flex items-center justify-center rounded-md text-gray-600 hover:text-gray-900 hover:bg-gray-100 active:bg-gray-200 transition-colors flex-shrink-0"
+                            className="w-9 h-9 flex items-center justify-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-50 active:bg-gray-100 transition-colors flex-shrink-0"
                             aria-label={viewMode === 'month' ? t('app.jobsPage.nextMonth') : t('app.jobsPage.nextWeek')}
                         >
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
                         <button
                             onClick={viewMode === 'month' ? goToCurrentMonth : goToCurrentWeek}
-                            className="text-sm font-medium text-gray-700 hover:text-primary-600 underline flex-shrink-0"
+                            className="h-9 px-3 rounded-lg border border-gray-200 bg-white text-sm font-semibold text-gray-700 hover:bg-gray-50 hover:text-gray-900 flex-shrink-0"
                         >
                             {t('app.jobsPage.today')}
                         </button>
-                        <span className="text-sm font-medium text-primary-500 truncate">
+                        <span className="ml-1 text-lg font-semibold tracking-tight text-gray-900 truncate first-letter:uppercase">
                             {viewMode === 'month'
                                 ? currentWeek.toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
                                 : weekDays[0].toLocaleDateString(dateLocale, { month: 'long', year: 'numeric' })
@@ -3531,11 +3576,11 @@ function JobsPageContent() {
                         mobile and shrinks the segmented control so all 4 modes fit
                         on a 360px viewport. */}
                     <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0 flex-1 md:flex-initial md:max-w-[200px] border border-accent-500/70 rounded-full px-3 py-1.5 bg-white">
-                            <UserCircleIcon className="w-5 h-5 text-accent-500 flex-shrink-0" />
+                        <div className="flex h-9 items-center gap-2 min-w-0 flex-1 md:flex-initial md:max-w-[220px] border border-gray-200 rounded-lg px-2.5 bg-white hover:border-gray-300">
+                            <UserCircleIcon className="w-5 h-5 text-gray-400 flex-shrink-0" />
                             <div className="relative flex-1 min-w-0">
                                 {users.length === 1 ? (
-                                    <span className="block truncate text-sm font-medium text-accent-500 py-1 pr-1">
+                                    <span className="block truncate text-sm font-semibold text-gray-900 py-1 pr-1">
                                         {users[0].first_name} {users[0].last_name}
                                     </span>
                                 ) : (
@@ -3549,7 +3594,7 @@ function JobsPageContent() {
                                                 const id = parseInt(raw)
                                                 if (!isNaN(id)) setSelectedUserId(id)
                                             }}
-                                            className="w-full bg-transparent border-none text-sm font-medium text-accent-500 focus:ring-0 focus:outline-none cursor-pointer appearance-none pr-6 py-1"
+                                            className="w-full bg-transparent border-none text-sm font-semibold text-gray-900 focus:ring-0 focus:outline-none cursor-pointer appearance-none pr-6 py-1"
                                         >
                                             <option value="all">{t('app.jobsPage.allTeam')}</option>
                                             {users.map((u) => (
@@ -3566,6 +3611,11 @@ function JobsPageContent() {
                                 <button
                                     key={m}
                                     onClick={() => {
+                                      if (isPhone && m !== 'year') {
+                                        setPhoneView(m)
+                                        setViewMode('week')
+                                        return
+                                      }
                                       if (m === 'day') {
                                         const date = toLocalDateString(currentWeek)
                                         const uid = selectedUserId !== 'all' ? Number(selectedUserId) : null
@@ -3574,30 +3624,30 @@ function JobsPageContent() {
                                       }
                                       setViewMode(m)
                                     }}
-                                    className={`px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-medium rounded-md transition-colors ${viewMode === m ? 'bg-accent-500 text-white shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                                    className={`px-2.5 sm:px-3.5 h-8 text-xs sm:text-sm font-semibold rounded-md transition-colors ${viewMode === m ? 'bg-white text-gray-900 shadow-sm ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'}`}
                                 >
                                     {m === 'day' ? t('app.jobsPage.viewDay') : m === 'week' ? t('app.jobsPage.viewWeek') : m === 'month' ? t('app.jobsPage.viewMonth') : t('app.jobsPage.viewYear')}
                                 </button>
                             ))}
                         </div>
-                        {viewMode === 'week' && (
-                          <button
-                            type="button"
-                            onClick={() => setWeekPlanOpen(true)}
-                            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-accent-500/40 bg-accent-50 text-accent-700 text-xs font-semibold hover:bg-accent-100 flex-shrink-0"
-                          >
-                            <CalendarDaysIcon className="w-4 h-4" />
-                            {t('app.weekPlanner.title', 'Plan week')}
-                          </button>
-                        )}
-                        {companySlug && (
-                          <Link
-                            href={`/${companySlug}/insights/jobs?tab=ahead`}
-                            className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border border-gray-200 text-gray-600 text-xs font-semibold hover:bg-gray-50 flex-shrink-0"
-                          >
-                            <ArrowTrendingUpIcon className="w-4 h-4" />
-                            {t('app.jobsPage.whatsAhead', "What's ahead")}
-                          </Link>
+                        {viewMode === 'week' && !isPhone && (
+                          <div className="hidden sm:flex items-center bg-gray-100 rounded-lg p-0.5 flex-shrink-0" role="group" aria-label={t('app.jobsPage.weekLayout', 'Week layout')}>
+                            {(['columns', 'timeline'] as const).map((layout) => {
+                              const Icon = layout === 'columns' ? ViewColumnsIcon : Bars3BottomLeftIcon
+                              return (
+                                <button
+                                  key={layout}
+                                  type="button"
+                                  onClick={() => changeWeekLayout(layout)}
+                                  aria-pressed={weekLayout === layout}
+                                  className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-md text-xs font-semibold transition-colors ${weekLayout === layout ? 'bg-white text-gray-900 shadow-sm ring-1 ring-black/5' : 'text-gray-500 hover:text-gray-900'}`}
+                                >
+                                  <Icon className="w-4 h-4" />
+                                  {layout === 'columns' ? t('app.jobsPage.layoutColumns', 'Columns') : t('app.jobsPage.layoutTimeline', 'Timeline')}
+                                </button>
+                              )
+                            })}
+                          </div>
                         )}
                     </div>
                 </div>}
@@ -3823,7 +3873,7 @@ function JobsPageContent() {
                       />
                   )
                   return (
-                  <div className="fixed inset-0 z-[45] lg:z-10 flex flex-col lg:flex-row top-0 left-0 lg:left-[200px]">
+                  <div className="fixed inset-0 z-[45] lg:z-10 flex flex-col lg:flex-row top-0 left-0 md:left-16 lg:left-[200px]">
                     {/* Desktop: static left column beside the map */}
                     {isDesktopRoute && (
                       <div className="w-[380px] flex-shrink-0 flex flex-col overflow-hidden h-full">
@@ -3941,291 +3991,323 @@ function JobsPageContent() {
                 })()}
 
                 {/* ÔöÇÔöÇ Month / Week views ÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇÔöÇ */}
-                {viewMode !== 'day' && (
+                {showPhoneAgenda && (
+                  <MobileSchedule
+                    view={phoneView}
+                    onViewChange={setPhoneView}
+                    onOpenYear={() => setViewMode('year')}
+                    day={currentWeek}
+                    onDayChange={(d) => setCurrentWeek(new Date(d))}
+                    users={users}
+                    selectedUserId={selectedUserId}
+                    onSelectUser={(id) => { isUserActionRef.current = true; setSelectedUserId(id) }}
+                    refreshToken={allJobs}
+                    dateLocale={dateLocale}
+                    onOpenJob={handleJobClick}
+                    onToggleComplete={handleToggleJobCompletion}
+                    onAddJob={openCreateJobForDate}
+                    formatPrice={formatPrice}
+                    formatDuration={formatDuration}
+                  />
+                )}
+
+                {viewMode !== 'day' && !showPhoneAgenda && (
                 <div className="bg-[#fff] rounded-xl p-2 sm:p-[10px] flex flex-col overflow-hidden max-w-full flex-1 min-h-0">
                 {viewMode === 'month' ? (
-                    /* Month Calendar View. Header row shows only the first
-                       letter of each weekday on mobile so the columns don't
-                       force a horizontal overflow on narrow phones. */
-                    <div className="space-y-1.5 sm:space-y-2">
-                        {/* Weekday headers */}
-                        <div className="grid grid-cols-7 gap-1 sm:gap-2 mb-1 sm:mb-2">
-                            {[0, 1, 2, 3, 4, 5, 6].map((i) => {
-                                const d = new Date(2024, 0, 1 + i)
-                                const longLabel = d.toLocaleDateString(dateLocale, { weekday: 'short' })
-                                const shortLabel = d.toLocaleDateString(dateLocale, { weekday: 'narrow' })
-                                return (
-                                <div key={i} className="text-center text-[10px] sm:text-xs font-semibold text-gray-600 py-1 sm:py-2">
-                                    <span className="sm:hidden">{shortLabel}</span>
-                                    <span className="hidden sm:inline">{longLabel}</span>
+                    (() => {
+                        const MAX_LINES = 4
+                        const priceOf = (j: any) => {
+                            if (j.status === 'cancelled' || j.status === 'deleted') return 0
+                            const est = parseFloat(String(j.estimated_price ?? ''))
+                            if (Number.isFinite(est) && est > 0) return est
+                            const tot = parseFloat(String(j.total_price ?? ''))
+                            return Number.isFinite(tot) && tot > 0 ? tot : 0
+                        }
+                        const todayStr = toLocalDateString(new Date())
+                        const openWeek = (day: Date) => {
+                            setCurrentWeek(new Date(day))
+                            setViewMode('week')
+                        }
+                        const cells = getMonthDays().map((day) => {
+                            const dateString = toLocalDateString(day)
+                            const dayJobs = getJobsForDay(day)
+                            const live = dayJobs.filter((j: any) => j.status !== 'cancelled' && j.status !== 'deleted')
+                            const jsDow = day.getDay()
+                            const rawHours = getWorkHoursForDay(jsDow === 0 ? 6 : jsDow - 1)
+                            const baseHours = typeof rawHours === 'number' ? rawHours : parseFloat(String(rawHours)) || 0
+                            const capHours = Math.max(0, baseHours - getLeaveHoursOff(dateString, baseHours) - getApprovedAppointmentHoursForDate(dateString, baseHours))
+                            const capacity = Math.round(capHours * 60)
+                            const minutes = getJobMinutesForDay(day)
+                            return {
+                                day,
+                                dateString,
+                                dayJobs,
+                                live,
+                                capacity,
+                                minutes,
+                                revenue: live.reduce((s: number, j: any) => s + priceOf(j), 0),
+                                level: loadLevel(minutes, capacity),
+                                blocked: isCalendarDayBlocked(capHours, dateString),
+                                inMonth: day.getMonth() === currentWeek.getMonth(),
+                            }
+                        })
+                        const monthCells = cells.filter((c) => c.inMonth)
+                        const sum = monthCells.reduce(
+                            (acc, c) => ({
+                                visits: acc.visits + c.live.length,
+                                minutes: acc.minutes + c.minutes,
+                                capacity: acc.capacity + c.capacity,
+                                revenue: acc.revenue + c.revenue,
+                                over: acc.over + (c.level === 'over' && c.live.length > 0 ? 1 : 0),
+                                room: acc.room + (c.dateString >= todayStr && c.capacity > 0 && (c.level === 'free' || c.level === 'light') ? 1 : 0),
+                            }),
+                            { visits: 0, minutes: 0, capacity: 0, revenue: 0, over: 0, room: 0 },
+                        )
+                        const bookedPct = sum.capacity > 0 ? Math.round((sum.minutes / sum.capacity) * 100) : null
+                        const stat = (label: string, value: string, tone = 'text-gray-900') => (
+                            <div className="min-w-0">
+                                <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">{label}</div>
+                                <div className={`text-sm font-semibold tabular-nums ${tone}`}>{value}</div>
+                            </div>
+                        )
+
+                        return (
+                            <div className="flex flex-col gap-3">
+                                <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-1 pt-1">
+                                    <div className="flex flex-wrap items-end gap-x-7 gap-y-2">
+                                        {stat(t('app.jobsPage.monthVisits', 'Visits'), String(sum.visits))}
+                                        {stat(
+                                            t('app.jobsPage.monthBooked', 'Booked'),
+                                            `${formatDuration(sum.minutes)}${bookedPct != null ? ` · ${bookedPct}%` : ''}`,
+                                        )}
+                                        {sum.revenue > 0 && stat(t('app.jobsPage.monthRevenue', 'Value'), formatPrice(sum.revenue))}
+                                        {stat(t('app.jobsPage.monthRoom', 'Days with room'), String(sum.room))}
+                                        {sum.over > 0 && stat(t('app.jobsPage.monthOver', 'Overbooked'), String(sum.over), 'text-amber-700')}
+                                    </div>
+                                    <div className="flex items-center gap-1.5 text-[10px] font-medium text-gray-400">
+                                        {t('app.jobsPage.loadFree', 'Free')}
+                                        {LOAD_LEGEND.map((l) => (
+                                            <span key={l} className={`h-3 w-4 rounded-[3px] ring-1 ring-inset ring-black/10 ${LOAD_TINT[l]}`} />
+                                        ))}
+                                        {t('app.jobsPage.loadOver', 'Over')}
+                                    </div>
                                 </div>
-                                )
-                            })}
-                        </div>
-                        {/* Calendar grid */}
-                        <div className="grid grid-cols-7 gap-1 sm:gap-2">
-                            {getMonthDays().map((day, index) => {
-                                const dayJobs = getJobsForDay(day)
-                                const dateString = toLocalDateString(day)
-                                const isDragOver = dragOverDate === dateString
-                                const isTodayBanner = isToday(day)
-                                const isCurrentMonth = day.getMonth() === currentWeek.getMonth()
-                                
-                                // Calculate capacity bar for this day
-                                const jsDayOfWeek = day.getDay()
-                                const dayOfWeekIndex = jsDayOfWeek === 0 ? 6 : jsDayOfWeek - 1
-                                const workHoursForDay = getWorkHoursForDay(dayOfWeekIndex)
-                                const occupiedHours = getOccupiedTime(day)
-                                const baseHoursM = typeof workHoursForDay === 'number' ? workHoursForDay : parseFloat(workHoursForDay) || 0
-                                const leaveHoursOffM = getLeaveHoursOff(dateString, baseHoursM)
-                                const apptHoursOffM = getApprovedAppointmentHoursForDate(dateString, baseHoursM)
-                                const workHoursNum = Math.max(0, baseHoursM - leaveHoursOffM - apptHoursOffM)
 
-                                // "Blocked day" = 0 hours available (weekend, full-day leave,
-                                // all-day appointment, etc.). Drives the diagonal-stripe overlay
-                                // and the muted styling on any jobs still scheduled here.
-                                const isDayBlocked = isCalendarDayBlocked(workHoursNum, dateString)
-
-                                // If there are jobs but 0 available hours (day off or no hours set), show red
-                                const hasJobsButNoHours = dailyCapacityEnabled && dayJobs.length > 0 && workHoursNum === 0
-                                
-                                const monthJobMins = getJobMinutesForDay(day)
-                                const monthDriveMins = (() => {
-                                    if (typeof selectedUserId === 'number') {
-                                        return travelMinutes[`${dateString}:${selectedUserId}`] ?? 0
-                                    }
-                                    const userIds = [...new Set(dayJobs.map((j: { assigned_user_id?: number }) => Number(j.assigned_user_id)).filter(Boolean))]
-                                    return userIds.reduce((sum, uid) => sum + (travelMinutes[`${dateString}:${uid}`] ?? 0), 0)
-                                })()
-                                // Calculate utilization - if jobs exist but no hours, treat as 100%+ (red)
-                                const utilizationPercent = hasJobsButNoHours 
-                                    ? 100 
-                                    : (workHoursNum > 0 ? (occupiedHours / workHoursNum) * 100 : 0)
-                                
-                                // Cap at 100% - if over 100%, show all red (don't extend beyond container).
-                                // Color tiers: green Ôëñ80%, amber 80-100%, red >100% or jobs with 0 hours.
-                                const barPercent = Math.min(100, utilizationPercent)
-                                const barColor = hasJobsButNoHours || utilizationPercent > 100
-                                    ? '#EF4444'
-                                    : utilizationPercent >= 80
-                                        ? '#F59E0B'
-                                        : utilizationPercent > 0
-                                            ? '#3DD57A'
-                                            : 'transparent'
-                                // Build a compact breakdown tooltip: jobs -À appointments -À capacity -À over.
-                                const apptCountToday = (appointmentsByDate[dateString] || [])
-                                    .filter((a) => a.status === 'approved' && (selectedUserId === 'all' || Number(a.user_id) === Number(selectedUserId)))
-                                    .length
-                                const overHours = Math.max(0, occupiedHours - workHoursNum)
-                                const barTooltip =
-                                    `${dayJobs.length} ${t('app.jobsPage.jobs', 'jobs')} -À ` +
-                                    `${apptCountToday} ${t('app.appointments.label', 'appointments')} -À ` +
-                                    `${workHoursNum.toFixed(1)}h ${t('app.jobsPage.capacity', 'capacity')}` +
-                                    (overHours > 0 ? ` -À ${overHours.toFixed(1)}h ${t('app.jobsPage.over', 'over')}` : '')
-                                
-                                return (
-                                    <div
-                                        key={index}
-                                        className={`flex flex-col rounded-lg sm:rounded-xl overflow-hidden bg-[#FCFCFC] p-1.5 sm:p-[10px] relative min-h-[70px] sm:min-h-[120px] ${
-                                            !isCurrentMonth ? 'opacity-50' : ''
-                                        } ${isDragOver ? 'ring-2 ring-accent-500/50' : ''} ${
-                                            isTodayBanner ? 'ring-2 ring-accent-500' : ''
-                                        }`}
-                                        onDragOver={(e) => handleDragOver(e, dateString)}
-                                        onDragLeave={handleDragLeave}
-                                        onDrop={(e) => handleDrop(e, dateString)}
-                                    >
-                                        {/* Blocked-day stripes sit at z-0; content wrapper is z-[1] so the
-                                            pattern is NOT hidden behind bg-[#FCFCFC] (negative z-index was
-                                            painting under the column background in browsers). */}
-                                        {isCurrentMonth && isDayBlocked && (
-                                            <div
-                                                aria-hidden
-                                                className="pointer-events-none absolute inset-x-0 z-0"
-                                                style={{
-                                                    top: 44,
-                                                    bottom: 0,
-                                                    backgroundImage:
-                                                        'repeating-linear-gradient(135deg, rgba(71,85,105,0.13) 0, rgba(71,85,105,0.13) 4px, transparent 4px, transparent 11px)',
-                                                    WebkitMaskImage:
-                                                        'linear-gradient(to bottom, transparent 0, rgba(0,0,0,1) 28px, rgba(0,0,0,1) 100%)',
-                                                    maskImage:
-                                                        'linear-gradient(to bottom, transparent 0, rgba(0,0,0,1) 28px, rgba(0,0,0,1) 100%)',
-                                                }}
-                                            />
-                                        )}
-                                        <div className="relative z-[1] flex flex-col flex-1 min-h-0">
-                                        {/* Date header */}
-                                        <div className={`text-xs font-medium mb-2 ${isTodayBanner ? 'text-accent-600 font-bold' : 'text-gray-700'}`}>
-                                            {day.getDate()}
+                                <div className="grid grid-cols-7 gap-1.5">
+                                    {[0, 1, 2, 3, 4, 5, 6].map((i) => (
+                                        <div key={i} className="px-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                                            {new Date(2024, 0, 1 + i).toLocaleDateString(dateLocale, { weekday: 'short' }).replace('.', '')}
                                         </div>
-                                        
-                                        {/* Capacity bar - always show if current month */}
-                                        {isCurrentMonth && (
-                                            <div className="mb-2" title={barTooltip}>
-                                                {dailyCapacityEnabled ? (
-                                                <div className="w-full h-1 bg-primary-500/30 rounded-full overflow-hidden relative">
-                                                    {barPercent > 0 && (
-                                                        <div
-                                                            className="h-full rounded-full transition-all absolute left-0 top-0 z-10"
-                                                            style={{ 
-                                                                width: `${barPercent}%`, 
-                                                                backgroundColor: barColor
-                                                            }}
-                                                        />
+                                    ))}
+                                    {cells.map(({ day, dateString, dayJobs, live, capacity, minutes, revenue, level, blocked, inMonth }) => {
+                                        const isTodayCell = dateString === todayStr
+                                        const isPastCell = dateString < todayStr
+                                        const isDragOver = dragOverDate === dateString
+                                        const leave = selectedUserId !== 'all' ? employeeLeaveByDate[dateString] ?? null : null
+                                        const dayAppts = (appointmentsByDate[dateString] || []).filter(
+                                            (a) => selectedUserId === 'all' || Number(a.user_id) === Number(selectedUserId),
+                                        )
+                                        const shown = dayJobs.slice(0, MAX_LINES)
+                                        const rest = dayJobs.length - shown.length
+                                        const footer = !inMonth
+                                            ? ''
+                                            : capacity > 0
+                                                ? minutes > capacity
+                                                    ? t('app.jobsPage.overBy', '{time} over').replace('{time}', formatDuration(minutes - capacity))
+                                                    : t('app.jobsPage.freeTime', '{time} free').replace('{time}', formatDuration(capacity - minutes))
+                                                : live.length > 0
+                                                    ? t('app.jobsPage.onDayOff', 'Day off')
+                                                    : ''
+                                        return (
+                                            <div
+                                                key={dateString}
+                                                className={`group relative flex min-h-[8.5rem] flex-col rounded-lg border p-1.5 transition-colors ${
+                                                    inMonth ? LOAD_TINT[level] : 'bg-white'
+                                                } ${
+                                                    isTodayCell
+                                                        ? 'border-[#193434] ring-1 ring-[#193434]'
+                                                        : inMonth && level === 'over'
+                                                            ? 'border-amber-200'
+                                                            : 'border-gray-200/70'
+                                                } ${isDragOver ? 'ring-2 ring-accent-500/60' : ''} ${inMonth ? '' : 'opacity-50'}`}
+                                                onDragOver={(e) => handleDragOver(e, dateString)}
+                                                onDragLeave={handleDragLeave}
+                                                onDrop={(e) => handleDrop(e, dateString)}
+                                            >
+                                                <div className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openWeek(day)}
+                                                        title={t('app.jobsPage.openWeek', 'Open this week')}
+                                                        className={`flex h-6 min-w-[1.5rem] items-center justify-center rounded-full px-1 text-xs font-semibold tabular-nums transition-colors ${
+                                                            isTodayCell
+                                                                ? 'bg-[#193434] text-white'
+                                                                : inMonth
+                                                                    ? isPastCell ? 'text-gray-400 hover:bg-black/5' : 'text-gray-900 hover:bg-black/5'
+                                                                    : 'text-gray-400'
+                                                        }`}
+                                                    >
+                                                        {day.getDate()}
+                                                    </button>
+                                                    {leave && (
+                                                        <span className="truncate rounded bg-violet-50 px-1 text-[9px] font-semibold text-violet-700">
+                                                            {formatLeaveBadge(leave.leave_type, leave.hours_off ?? null)}
+                                                        </span>
                                                     )}
+                                                    {live.length > 0 && (
+                                                        <span className="ml-auto truncate text-[10px] font-medium tabular-nums text-gray-500">
+                                                            {live.length} · {formatDuration(minutes)}
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation()
+                                                            const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect()
+                                                            setCellAddMenu({
+                                                                date: dateString,
+                                                                x: Math.min(rect.right - 180, window.innerWidth - 200),
+                                                                y: rect.bottom + 4,
+                                                            })
+                                                        }}
+                                                        className={`${live.length > 0 ? '' : 'ml-auto'} flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-gray-500 opacity-0 transition-opacity hover:bg-black/5 hover:text-gray-900 focus:opacity-100 group-hover:opacity-100`}
+                                                        title={t('app.jobsPage.addJob')}
+                                                        aria-label={t('app.jobsPage.addJob')}
+                                                    >
+                                                        <PlusIcon className="h-3.5 w-3.5" strokeWidth={2.25} />
+                                                    </button>
                                                 </div>
-                                                ) : (
-                                                <WorkDriveDayBar jobMinutes={monthJobMins} driveMinutes={monthDriveMins} className="h-1" />
-                                                )}
-                                            </div>
-                                        )}
-                                        
-                                        {/* Appointments + Job cards. Appointments render first so they
-                                            remain visible when there are many jobs on the day. */}
-                                        <div className="flex-1 overflow-y-auto space-y-1.5" style={{ maxHeight: '200px' }}>
-                                            <OffersOutPill
-                                                offers={offersOutFor(offersOutByDate[dateString], selectedUserId)}
-                                                companySlug={companySlug}
-                                                compact
-                                            />
-                                            {(() => {
-                                                const dayAppts = appointmentsByDate[dateString] || []
-                                                // In single-user view, scope to just that user. In all-team view, show everyone's.
-                                                const visible = selectedUserId === 'all'
-                                                    ? dayAppts
-                                                    : dayAppts.filter((a) => Number(a.user_id) === Number(selectedUserId))
-                                                if (!visible.length) return null
-                                                return (
-                                                    <div className="space-y-1">
-                                                        {visible.slice(0, 2).map((a) => renderAppointmentPill(a, true, dateString))}
-                                                        {visible.length > 2 && (
-                                                            <div className="text-[10px] text-gray-500 text-center">
-                                                                {t('app.appointments.moreN', '+{{n}} more').replace('{{n}}', String(visible.length - 2))}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                )
-                                            })()}
-                                            {loading ? (
-                                                <div className="flex items-center justify-center h-16">
-                                                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-accent-500 border-t-transparent" />
-                                                </div>
-                                            ) : dayJobs.length > 0 ? (
-                                                dayJobs.slice(0, 3).map((job) => {
-                                                    const isJobCompleted = job.status === 'completed' || job.status === 'sub_completed'
-                                                    const isJobCancelled = job.status === 'cancelled'
-                                                    const isJobDeleted = job.status === 'deleted'
-                                                    const isJobInactive = isJobCancelled || isJobDeleted
-                                                    const isExiting = exitingJobIds.has(String(job.id))
-                                                    
-                                                    return (
-                                                        <div
-                                                            key={job.id}
-                                                            data-job-id={String(job.id)}
-                                                            className={`overflow-hidden transition-all duration-300 ease-out ${
-                                                              isExiting
-                                                                ? '-translate-x-[120%] opacity-0 max-h-0'
-                                                                : 'translate-x-0 max-h-40'
-                                                            }`}
-                                                        >
-                                                        <div
-                                                            draggable={!isJobInactive}
-                                                            onDragStart={(e) => !isJobInactive && handleDragStart(e, job)}
-                                                            onDragEnd={handleDragEnd}
-                                                            onClick={() => handleJobClick(job)}
-                                                            className={`rounded-lg p-2 text-xs transition-all border ${
-                                                                isJobDeleted
-                                                                    ? 'bg-gray-50 border-gray-200 opacity-35 cursor-pointer'
-                                                                    : isJobCancelled
-                                                                    ? 'bg-gray-100 border-gray-200 opacity-60 cursor-not-allowed'
-                                                                    : job.booking_status === 'pending'
-                                                                    ? 'bg-amber-50 border-amber-300 hover:border-amber-400 cursor-pointer'
-                                                                    : isDayBlocked
-                                                                        ? 'bg-gray-50 border-dashed border-gray-300 hover:border-gray-400 cursor-pointer'
-                                                                        : 'bg-[#fff] border-[#F1F8F4] hover:border-[#E0EDE4] cursor-pointer'
-                                                            } ${draggedJob?.id === job.id ? 'opacity-50' : ''}`}
-                                                            title={job.booking_status === 'pending' ? t('app.pipeline.toConfirm', 'Accepted') : undefined}
-                                                        >
-                                                            <div className="font-semibold text-gray-800 truncate flex items-center gap-1">
-                                                                {job.booking_status === 'pending' && !isJobInactive && (
-                                                                    <span className="h-1.5 w-1.5 flex-shrink-0 rounded-full bg-amber-500" />
-                                                                )}
-                                                                {job.invoice_id != null && (
-                                                                    <span
-                                                                      className="inline-flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center rounded bg-primary-500/10 text-primary-700"
-                                                                      title={t('app.jobsPage.invoiced', 'Invoiced')}
-                                                                    >
-                                                                      <DocumentTextIcon className="h-2.5 w-2.5" strokeWidth={2.5} />
-                                                                    </span>
-                                                                )}
-                                                                {isJobCompleted && !isJobInactive && (
-                                                                    <CheckIcon className="w-3 h-3 text-accent-500 flex-shrink-0" strokeWidth={3} />
-                                                                )}
-                                                                <span className="truncate">
-                                                                    {[job.name || job.first_name, job.last_name].filter(Boolean).join(' ') || t('app.jobsPage.client')}
-                                                                </span>
-                                                            </div>
-                                                            {(isJobDeleted || isJobCancelled) && (
-                                                                <div className="flex items-center gap-1 mt-0.5">
-                                                                  <button
-                                                                    type="button"
-                                                                    onClick={(e) => {
-                                                                      e.stopPropagation()
-                                                                      dismissInactiveJobs([job.id])
-                                                                    }}
-                                                                    className="p-0.5 rounded text-gray-400 hover:text-gray-700"
-                                                                    title={t('app.jobsPage.archiveFromPlanner', 'Hide from planner')}
-                                                                    aria-label={t('app.jobsPage.archiveFromPlanner', 'Hide from planner')}
-                                                                  >
-                                                                    <ArchiveBoxArrowDownIcon className="w-3 h-3" />
-                                                                  </button>
-                                                                  {isJobDeleted && (
-                                                                      <span className="text-[9px] font-medium text-gray-600">{t('app.jobsPage.deleted', 'Deleted')}</span>
-                                                                  )}
-                                                                  {isJobCancelled && (
-                                                                      <span className="text-[9px] font-medium text-red-600">{t('app.jobsPage.cancelled')}</span>
-                                                                  )}
+
+                                                <div className="mt-1 flex-1 space-y-px">
+                                                    <OffersOutPill
+                                                        offers={offersOutFor(offersOutByDate[dateString], selectedUserId)}
+                                                        companySlug={companySlug}
+                                                        compact
+                                                    />
+                                                    {dayAppts.length > 0 && (
+                                                        <div className="space-y-0.5 pb-0.5">
+                                                            {dayAppts.slice(0, 2).map((a) => renderAppointmentPill(a, true, dateString))}
+                                                            {dayAppts.length > 2 && (
+                                                                <div className="px-1 text-[10px] text-gray-500">
+                                                                    {t('app.appointments.moreN', '+{{n}} more').replace('{{n}}', String(dayAppts.length - 2))}
                                                                 </div>
                                                             )}
                                                         </div>
-                                                        </div>
-                                                    )
-                                                })
-                                            ) : null}
-                                            {dayJobs.length > 3 && (
-                                                <div className="text-[10px] text-gray-500 text-center pt-1">
-                                                    {t('app.jobsPage.moreJobs').replace('{{n}}', String(dayJobs.length - 3))}
+                                                    )}
+                                                    {loading && dayJobs.length === 0 ? null : shown.map((job: any) => {
+                                                        const isJobCompleted = job.status === 'completed' || job.status === 'sub_completed'
+                                                        const isJobCancelled = job.status === 'cancelled'
+                                                        const isJobDeleted = job.status === 'deleted'
+                                                        const isJobInactive = isJobCancelled || isJobDeleted
+                                                        const isPending = job.booking_status === 'pending' && !isJobInactive
+                                                        const isExiting = exitingJobIds.has(String(job.id))
+                                                        const eta = monthArrivals[String(job.id)]
+                                                        const agreed = job.scheduled_time_from ? String(job.scheduled_time_from).slice(0, 5) : ''
+                                                        const dot = isJobInactive
+                                                            ? 'bg-red-300'
+                                                            : isPending
+                                                                ? 'bg-amber-400'
+                                                                : isJobCompleted
+                                                                    ? 'bg-gray-300'
+                                                                    : blocked
+                                                                        ? 'bg-gray-400'
+                                                                        : 'bg-accent-500'
+                                                        return (
+                                                            <div
+                                                                key={job.id}
+                                                                data-job-id={String(job.id)}
+                                                                draggable={!isJobInactive}
+                                                                onDragStart={(e) => !isJobInactive && handleDragStart(e, job)}
+                                                                onDragEnd={handleDragEnd}
+                                                                onClick={() => handleJobClick(job)}
+                                                                title={isPending ? t('app.pipeline.toConfirm', 'Accepted') : undefined}
+                                                                className={`group/job flex cursor-pointer items-center gap-1.5 rounded px-1 py-[3px] text-[11px] leading-tight transition-all duration-300 hover:bg-white hover:shadow-[0_0_0_1px_rgba(0,0,0,0.06)] ${
+                                                                    isExiting ? '-translate-x-[120%] opacity-0' : ''
+                                                                } ${draggedJob?.id === job.id ? 'opacity-50' : ''}`}
+                                                            >
+                                                                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
+                                                                <span className="w-[2.4rem] shrink-0 tabular-nums text-gray-500">
+                                                                    {eta ? `~${eta}` : agreed}
+                                                                </span>
+                                                                <span
+                                                                    className={`min-w-0 flex-1 truncate font-medium ${
+                                                                        isJobInactive
+                                                                            ? 'text-red-400 line-through'
+                                                                            : isJobCompleted
+                                                                                ? 'text-gray-400'
+                                                                                : 'text-gray-800'
+                                                                    }`}
+                                                                >
+                                                                    {[job.name || job.first_name, job.last_name].filter(Boolean).join(' ') || t('app.jobsPage.client')}
+                                                                </span>
+                                                                {isJobCompleted && !isJobInactive && (
+                                                                    <CheckIcon className="h-3 w-3 shrink-0 text-accent-600" strokeWidth={2.5} />
+                                                                )}
+                                                                {job.invoice_id != null && (
+                                                                    <DocumentTextIcon className="h-3 w-3 shrink-0 text-gray-400" aria-label={t('app.jobsPage.invoiced', 'Invoiced')} />
+                                                                )}
+                                                                {isJobInactive && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation()
+                                                                            dismissInactiveJobs([job.id])
+                                                                        }}
+                                                                        className="hidden shrink-0 rounded p-0.5 text-gray-400 hover:text-gray-700 group-hover/job:block"
+                                                                        title={t('app.jobsPage.archiveFromPlanner', 'Hide from planner')}
+                                                                        aria-label={t('app.jobsPage.archiveFromPlanner', 'Hide from planner')}
+                                                                    >
+                                                                        <ArchiveBoxArrowDownIcon className="h-3 w-3" />
+                                                                    </button>
+                                                                )}
+                                                            </div>
+                                                        )
+                                                    })}
+                                                    {rest > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => openWeek(day)}
+                                                            className="px-1 pt-0.5 text-[10px] font-semibold text-gray-500 hover:text-gray-900"
+                                                        >
+                                                            {t('app.jobsPage.moreJobs').replace('{{n}}', String(rest))}
+                                                        </button>
+                                                    )}
+                                                    {inMonth && blocked && dayJobs.length === 0 && !leave && (
+                                                        <div className="px-1 pt-1 text-[10px] font-medium text-gray-400">{t('app.jobsPage.dayOff', 'Day off')}</div>
+                                                    )}
                                                 </div>
-                                            )}
-                                        </div>
-                                        </div>
-                                        
-                                        {/* Add job / appointment button: opens a small popover that lets
-                                            the user pick between creating a job and an appointment. We
-                                            position the popover at the click coordinates so it works
-                                            without per-cell refs. */}
-                                        <button
-                                            type="button"
-                                            onClick={(e) => {
-                                                e.stopPropagation()
-                                                const rect = (e.currentTarget as HTMLButtonElement).getBoundingClientRect()
-                                                setCellAddMenu({
-                                                    date: dateString,
-                                                    x: Math.min(rect.right - 180, window.innerWidth - 200),
-                                                    y: rect.bottom + 4,
-                                                })
-                                            }}
-                                            className="absolute bottom-1 right-1 z-[2] inline-flex items-center justify-center w-5 h-5 text-accent-600 hover:text-accent-700 hover:bg-accent-50 rounded"
-                                            title={t('app.jobsPage.addJob')}
-                                        >
-                                            <PlusIcon className="w-3 h-3" />
-                                        </button>
-                                    </div>
-                                )
-                            })}
-                        </div>
-                    </div>
+
+                                                {footer && (
+                                                    <div className="mt-1 flex items-center justify-between gap-1 border-t border-black/[0.05] px-1 pt-1 text-[10px] tabular-nums">
+                                                        <span className="truncate font-semibold text-gray-700">{revenue > 0 ? formatPrice(revenue) : ''}</span>
+                                                        <span className={`shrink-0 ${level === 'over' ? 'font-semibold text-amber-700' : 'text-gray-500'}`}>{footer}</span>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+                            </div>
+                        )
+                    })()
+                ) : weekLayout === 'timeline' && !isPhone ? (
+                    <WeekTimeline
+                      days={weekDays}
+                      jobs={jobs}
+                      users={users}
+                      selectedUserId={selectedUserId}
+                      appointmentsByDate={appointmentsByDate}
+                      leaveByDate={employeeLeaveByDate}
+                      refreshToken={jobs}
+                      dateLocale={dateLocale}
+                      formatPrice={formatPrice}
+                      onOpenJob={handleJobClick}
+                      onAddJob={(date, uid) => {
+                        openCreateJobForDate(date)
+                        if (uid != null) setCreateJobPrefillUserId(uid)
+                      }}
+                      onPlanDay={(date, uid) => openMapPlanner(date, uid)}
+                    />
                 ) : (
                     /* Weekly Calendar ÔÇö horizontal slider showing 5 days by default, scrollable to show all 7 days */
                     <div className="flex flex-col flex-1 min-h-0 w-full overflow-hidden">
@@ -5279,15 +5361,6 @@ function JobsPageContent() {
                     </div>
                 )}
             </ConfirmModal>
-            <WeekPlanPanel
-              open={weekPlanOpen}
-              onClose={() => setWeekPlanOpen(false)}
-              startDate={toLocalDateString(weekDays[0])}
-              endDate={toLocalDateString(weekDays[6])}
-              users={users}
-              selectedUserId={selectedUserId}
-              onApplied={() => { fetchJobsForWeek() }}
-            />
             {/* Move planned round package */}
             {movePackageMenu && (
               <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">

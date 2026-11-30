@@ -28,6 +28,7 @@ import { useAppI18n } from './I18nProvider'
 import InlineServiceCreateSheet, { type InlineServiceCreateResult } from './InlineServiceCreateSheet'
 import DashedPickerTrigger from './DashedPickerTrigger'
 import JobFormAttachmentBar from './JobFormAttachmentBar'
+import DurationField from './items/DurationField'
 
 interface Service {
   id: number
@@ -755,20 +756,12 @@ export default function CreateSubscription({
                               </button>
                             )}
                           </div>
-                          <div className="flex items-center gap-1.5 bg-white/60 px-2.5 py-1 rounded-lg border border-gray-200/50">
-                            <span className="text-xs text-gray-500">{t('app.subscription.time', 'Time:')}</span>
-                            {editingDuration === service.id ? (
-                              <input autoFocus type="number" defaultValue={service.customDuration}
-                                onBlur={e => { updateService(service.id, 'customDuration', parseInt(e.target.value) || 0); setEditingDuration(null) }}
-                                onKeyPress={e => e.key === 'Enter' && e.currentTarget.blur()}
-                                className="text-xs text-accent-600 bg-white border border-accent-400 rounded px-1.5 py-0.5 w-14 focus:outline-none"
-                              />
-                            ) : (
-                              <button onClick={() => setEditingDuration(service.id)} className="text-xs font-semibold text-accent-600 hover:text-accent-700 underline decoration-1 underline-offset-2">
-                                {service.customDuration}{t('app.subscription.schedule.minPerVisit', 'min')}
-                              </button>
-                            )}
-                          </div>
+                          <DurationField
+                            variant="chip"
+                            value={Number(service.customDuration) || 0}
+                            onChange={(m) => updateService(service.id, 'customDuration', m)}
+                            label={service.title || t('app.subscription.time', 'Time:')}
+                          />
                           <button onClick={() => removeService(service.id)} className="text-gray-400 hover:text-red-600 transition-all p-1.5 rounded-lg hover:bg-red-50">
                             <XMarkIcon className="w-4 h-4" />
                           </button>
@@ -877,6 +870,9 @@ export default function CreateSubscription({
                 assignEmployeeLabel={t('app.subscription.assignEmployee', 'Assign employee')}
                 addTimeLabel={t('app.subscription.addTime', 'Add time')}
                 addNoteLabel={t('app.subscription.addNote', 'Add note')}
+                assignEmployeeShort={t('app.createJob.employeeShort', 'Employee')}
+                addTimeShort={t('app.createJob.timeShort', 'Time')}
+                addNoteShort={t('app.createJob.noteShort', 'Note')}
               />
             )}
             <div className="flex-1 min-w-0 text-xs text-gray-500 truncate hidden sm:block">

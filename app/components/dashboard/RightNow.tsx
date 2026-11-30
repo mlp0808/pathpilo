@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import { useState, type ReactNode } from 'react'
 import {
   CalendarDaysIcon,
   ChatBubbleLeftEllipsisIcon,
@@ -131,7 +132,7 @@ function Today({
   const progress = today.jobs > 0 ? Math.round((today.done / today.jobs) * 100) : 0
 
   return (
-    <div className="p-5">
+    <div className="flex min-w-0 flex-1 flex-col">
       <Eyebrow>Today · {formatDay(today.date)}</Eyebrow>
 
       {today.jobs > 0 ? (
@@ -173,7 +174,7 @@ function Today({
         </p>
       )}
 
-      <div className="mt-3.5 flex flex-wrap gap-x-5 gap-y-2">
+      <div className="mt-auto flex flex-wrap gap-x-5 gap-y-2 pt-3.5">
         {fresh ? (
           <TextAction primary icon={PlusIcon} onClick={onNewJob}>
             Book a job
@@ -188,12 +189,11 @@ function Today({
         </TextAction>
       </div>
 
-      {today.jobs > 0 && today.nextWeek > 0 && (
-        <p className="mt-3 text-xs text-gray-400">{plural(today.nextWeek, 'more visit')} booked in the next 7 days</p>
-      )}
     </div>
   )
 }
+
+const ATTENTION_PREVIEW = 3
 
 export default function RightNow({
   today,
@@ -202,6 +202,7 @@ export default function RightNow({
   fresh,
   money,
   onNewJob,
+  calendar,
   className = '',
 }: {
   today: TodayBlock
@@ -210,15 +211,25 @@ export default function RightNow({
   fresh: boolean
   money: (n: number) => string
   onNewJob: () => void
+  calendar?: ReactNode
   className?: string
 }) {
   const items = attentionItems(attention, base, money)
+  const [showAll, setShowAll] = useState(false)
+  const visible = showAll ? items : items.slice(0, ATTENTION_PREVIEW)
 
   return (
     <Card className={`flex flex-col ${className}`}>
-      <Today today={today} base={base} fresh={fresh} onNewJob={onNewJob} />
+      <div className="flex flex-col gap-4 p-5 sm:flex-row sm:gap-5">
+        <Today today={today} base={base} fresh={fresh} onNewJob={onNewJob} />
+        {calendar && (
+          <div className="border-t border-gray-100 pt-4 sm:w-[176px] sm:shrink-0 sm:border-l sm:border-t-0 sm:pl-5 sm:pt-0">
+            {calendar}
+          </div>
+        )}
+      </div>
 
-      <div className="flex flex-1 flex-col border-t border-gray-100 px-2 pb-2 pt-4">
+      <div className="flex flex-1 flex-col border-t border-gray-100 px-2 pb-2 pt-3">
         <div className="flex items-center justify-between px-3 pb-1">
           <Eyebrow>Keep an eye on</Eyebrow>
           {items.length > 0 && (
@@ -229,10 +240,19 @@ export default function RightNow({
         </div>
 
         {items.length > 0 ? (
-          <div className="space-y-0.5">
-            {items.map(({ key, ...item }) => (
+          <div>
+            {visible.map(({ key, ...item }) => (
               <AttentionRow key={key} {...item} />
             ))}
+            {items.length > ATTENTION_PREVIEW && (
+              <button
+                type="button"
+                onClick={() => setShowAll((v) => !v)}
+                className="px-3 py-1.5 text-xs font-semibold text-gray-500 hover:text-gray-900"
+              >
+                {showAll ? 'Show less' : `Show ${items.length - ATTENTION_PREVIEW} more`}
+              </button>
+            )}
           </div>
         ) : fresh ? (
           <div className="px-3 pb-2">
@@ -247,7 +267,7 @@ export default function RightNow({
             </ul>
           </div>
         ) : (
-          <div className="flex flex-1 flex-col items-center justify-center px-6 py-6 text-center">
+          <div className="flex flex-1 flex-col items-center justify-center px-6 py-4 text-center">
             <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
               <CheckCircleIcon className="h-6 w-6" />
             </span>

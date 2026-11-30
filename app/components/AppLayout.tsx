@@ -8,6 +8,8 @@ import Sidebar from './Sidebar'
 import SettingsSidebar from './SettingsSidebar'
 import MobileNavDrawer from './MobileNavDrawer'
 import AppTopHeader from './AppTopHeader'
+import TabletRail from './nav/TabletRail'
+import MobileBottomNav from './nav/MobileBottomNav'
 import { apiUrl } from '../utils/api'
 import { useAppI18n } from './I18nProvider'
 import { getActiveCompanySlugFromSession, getDashboardHref } from '../utils/sessionClient'
@@ -15,6 +17,7 @@ import PendingAutomationToasts from './PendingAutomationToasts'
 import NotificationToasts from './notifications/NotificationToasts'
 import WorkspaceAccessGuard from './WorkspaceAccessGuard'
 import useGuidePageVisit from '../hooks/useGuidePageVisit'
+import { useIsEmbedded } from '../hooks/useIsEmbedded'
 import DemoBanner from './DemoBanner'
 
 /** Lazy so AppLayout (every page) doesn't pull the guide viewer into the shell bundle. */
@@ -28,6 +31,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
   const { t } = useAppI18n()
   const { user, loading } = useUser()
   const pathname = usePathname()
+  const embedded = useIsEmbedded()
   useGuidePageVisit()
   const [syncingCompany, setSyncingCompany] = useState(false)
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false)
@@ -62,7 +66,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
     return () => window.removeEventListener('pathpilo:full-bleed', sync)
   }, [pathname])
 
-  const headerHideClass = isMapPage ? 'lg:hidden' : fullBleedTool ? 'hidden' : ''
+  const headerHideClass = isMapPage || fullBleedTool ? 'hidden' : ''
 
   // The guide banner follows the user through the whole product, so it lives
   // in the shell. Full-bleed tools (map, day planner) keep their own chrome.
@@ -151,12 +155,17 @@ export default function AppLayout({ children }: AppLayoutProps) {
     ''
 
   const dashboardHrefMobile = getDashboardHref(user as Record<string, unknown>)
+  const navSlug = activeSlug || (isCompanyRoute ? urlSlug : '')
+  // The map and the full-bleed planner bring their own bottom chrome.
+  const showBottomNav = !isMapPage && !fullBleedTool
 
   const demoCompany = [user.activeCompany, ...(user.companies || [])].find(
     (c) => (c as { slug?: string; isDemo?: boolean } | null)?.isDemo && (c as { slug?: string }).slug === (activeSlug || urlSlug)
   ) as { demoExpiresAt?: string } | undefined
 
-  const shell = (
+  const shell = embedded ? (
+    <div className="min-h-screen bg-page">{children}</div>
+  ) : (
     <div className="min-h-screen bg-page flex overflow-x-hidden">
       {/* Desktop side column (lg+). Settings and main app share the same
           shell so anywhere the user is, the chrome is consistent. */}
@@ -169,17 +178,26 @@ export default function AppLayout({ children }: AppLayoutProps) {
           }}
         />
       ) : null}
+      <TabletRail companySlug={navSlug} />
       <MobileNavDrawer
         user={user}
         isOpen={isMobileNavOpen}
         onClose={() => setIsMobileNavOpen(false)}
         isSettingsPage={isSettingsPage}
       />
+      {showBottomNav && (
+        <MobileBottomNav
+          companySlug={navSlug}
+          menuOpen={isMobileNavOpen}
+          onOpenMenu={() => setIsMobileNavOpen(true)}
+        />
+      )}
 
       {/* Main column.
-          - Below lg we don't reserve the 200px sidebar gutter.
+          - Phones: no gutter, tab bar at the bottom. Tablets: 64px icon rail.
+            Desktop: the 200px sidebar.
           - AppTopHeader is a transparent strip above every page. */}
-      <div className={`flex-1 lg:ml-[200px] relative overflow-x-hidden max-w-full flex flex-col ${isSettingsPage ? 'bg-white' : ''}`}>
+      <div className={`flex-1 md:ml-16 lg:ml-[200px] relative overflow-x-hidden max-w-full flex flex-col ${isSettingsPage ? 'bg-white' : ''}`}>
         <AppTopHeader
           companySlug={activeSlug || (isCompanyRoute ? urlSlug : '')}
           userName={`${user.firstName} ${user.lastName}`.trim()}
@@ -188,11 +206,10 @@ export default function AppLayout({ children }: AppLayoutProps) {
             user.companies?.[0]?.name ||
             ''
           }
-          onOpenMobileNav={() => setIsMobileNavOpen(true)}
           className={headerHideClass}
         />
 
-        <main className="px-4 sm:px-6 lg:px-[40px] pt-1 sm:pt-2 lg:pt-2 pb-4 sm:pb-6 lg:pb-[15px] overflow-x-hidden max-w-full flex-1 flex flex-col min-h-0">
+        <main className={`px-4 sm:px-6 lg:px-[40px] pt-1 sm:pt-2 lg:pt-2 lg:pb-[15px] overflow-x-hidden max-w-full flex-1 flex flex-col min-h-0 ${showBottomNav ? 'pb-bottom-nav md:pb-6' : 'pb-4 sm:pb-6'}`}>
           {demoCompany && !fullBleedTool && !isMapPage && (
             <DemoBanner expiresAt={demoCompany.demoExpiresAt} className="mb-2 sm:mb-3" />
           )}

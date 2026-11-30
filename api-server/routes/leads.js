@@ -2,6 +2,7 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../utils/database');
 const { ensurePipelineSchema, LEAD_STATUSES } = require('../utils/pipelineSchema');
+const { ensureConversationSchema } = require('../utils/conversations');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
@@ -56,6 +57,7 @@ async function ensureLeadColumns() {
     .catch(() => {});
   await pool.query('ALTER TABLE leads ADD COLUMN IF NOT EXISTS converted_at TIMESTAMP NULL').catch(() => {});
   await ensurePipelineSchema(pool);
+  await ensureConversationSchema(pool);
   columnsEnsured = true;
 }
 
@@ -143,8 +145,8 @@ router.post('/', async (req, res) => {
     const status = VALID_STATUSES.includes(String(body.status)) ? String(body.status) : 'new';
     const result = await pool.query(
       `INSERT INTO leads (company_id, source, status, first_name, last_name, email, phone,
-                          address, zip_code, city, message)
-       VALUES ($1, 'manual', $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                          address, zip_code, city, message, activity_at, seen_at)
+       VALUES ($1, 'manual', $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
        RETURNING *`,
       [
         resolved.companyId, status, firstName, str(body.last_name, 120), email, phone,
@@ -319,6 +321,7 @@ router.delete('/:leadId', async (req, res) => {
     }
     const { companyId } = resolved;
 
+    await ensureLeadColumns();
     const result = await pool.query(
       'DELETE FROM leads WHERE id = $1 AND company_id = $2 RETURNING id',
       [leadId, companyId]
@@ -326,6 +329,13 @@ router.delete('/:leadId', async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Lead not found or access denied' });
     }
+    await pool.query('DELETE FROM lead_messages WHERE lead_id = $1 AND company_id = $2', [leadId, companyId]);
+    // Offers keep their (now dangling) lead_id so the offer→lead backfill doesn't resurrect the thread.
+    await pool.query(
+      `UPDATE offers SET status = 'revoked', updated_at = NOW()
+       WHERE lead_id = $1 AND company_id = $2 AND status <> 'accepted'`,
+      [leadId, companyId]
+    ).catch(() => {});
 
     res.json({ message: 'Lead deleted', id: result.rows[0].id });
   } catch (error) {

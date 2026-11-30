@@ -12,12 +12,24 @@ import {
 
 type UserRow = { id: number; first_name?: string; last_name?: string }
 
+// Phones: plain icon + text chips on one left-aligned row; a filled value turns
+// the icon green and the text dark. sm+: the roomier bordered pills.
 const PILL_EMPTY =
-  'inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-200 rounded-full text-sm font-semibold text-gray-600 hover:text-primary-800 hover:border-accent-300 hover:bg-accent-50/30 shadow-sm hover:shadow-md transition-all whitespace-nowrap'
+  'inline-flex items-center gap-1.5 py-1 text-[13px] font-semibold text-gray-500 hover:text-primary-800 transition-all whitespace-nowrap sm:justify-center sm:px-3 sm:py-1.5 sm:bg-white sm:border sm:border-gray-200 sm:rounded-full sm:text-sm sm:text-gray-600 sm:shadow-sm sm:hover:shadow-md sm:hover:border-accent-300 sm:hover:bg-accent-50/30'
 const PILL_FILLED =
-  'inline-flex items-center gap-2 px-3 py-1.5 bg-gradient-to-r from-accent-50 to-accent-50/50 border border-accent-200/60 rounded-full shadow-sm hover:shadow-md transition-all group max-w-[200px] sm:max-w-xs'
+  'inline-flex items-center gap-1.5 py-1 min-w-0 max-w-[10rem] transition-all group sm:gap-2 sm:px-3 sm:py-1.5 sm:max-w-xs sm:bg-gradient-to-r sm:from-accent-50 sm:to-accent-50/50 sm:border sm:border-accent-200/60 sm:rounded-full sm:shadow-sm sm:hover:shadow-md'
 const PILL_LOCKED =
-  'inline-flex items-center gap-2 px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-full shadow-sm max-w-[200px] sm:max-w-xs cursor-default'
+  'inline-flex items-center gap-1.5 py-1 min-w-0 max-w-[10rem] cursor-default sm:gap-2 sm:px-3 sm:py-1.5 sm:max-w-xs sm:bg-gray-50 sm:border sm:border-gray-200 sm:rounded-full sm:shadow-sm'
+
+function Label({ long, short }: { long: string; short?: string }) {
+  if (!short) return <span className="min-w-0 truncate">{long}</span>
+  return (
+    <>
+      <span className="min-w-0 truncate sm:hidden">{short}</span>
+      <span className="hidden sm:inline">{long}</span>
+    </>
+  )
+}
 
 export default function JobFormAttachmentBar({
   users,
@@ -37,6 +49,9 @@ export default function JobFormAttachmentBar({
   assignEmployeeLabel,
   addTimeLabel,
   addNoteLabel,
+  assignEmployeeShort,
+  addTimeShort,
+  addNoteShort,
 }: {
   users: UserRow[]
   selectedUserId: number | null
@@ -56,6 +71,10 @@ export default function JobFormAttachmentBar({
   assignEmployeeLabel: string
   addTimeLabel: string
   addNoteLabel: string
+  /** Shorter labels used on phones so all three pills fit one row. */
+  assignEmployeeShort?: string
+  addTimeShort?: string
+  addNoteShort?: string
 }) {
   const selectedUser = users.find((u) => u.id === selectedUserId)
   const hasTime = !!(jobTimeFrom || jobTimeTo)
@@ -66,9 +85,9 @@ export default function JobFormAttachmentBar({
   const hasNote = !!jobNote.trim()
 
   return (
-    <div className="flex flex-wrap items-center gap-2 min-w-0" role="toolbar" aria-label="Job attachments">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-1 sm:gap-2" role="toolbar" aria-label="Job attachments">
       {/* Employee */}
-      <div ref={userTriggerRef} className="relative dropdown-container flex-shrink-0">
+      <div ref={userTriggerRef} className="relative dropdown-container min-w-0 sm:flex-shrink-0">
         {lockEmployee ? (
           <div className={PILL_LOCKED} title={anyEmployeeLabel}>
             {selectedUserId && selectedUser ? (
@@ -76,26 +95,27 @@ export default function JobFormAttachmentBar({
                 <div className="w-6 h-6 rounded-full bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center text-white text-xs font-semibold shadow-sm ring-2 ring-white/50 flex-shrink-0">
                   {selectedUser.first_name?.[0]}{selectedUser.last_name?.[0]}
                 </div>
-                <span className="text-sm font-semibold text-primary-800 truncate">
+                <span className="text-[13px] sm:text-sm font-semibold text-primary-800 truncate">
                   {selectedUser.first_name} {selectedUser.last_name}
                 </span>
               </>
             ) : (
               <>
                 <UserIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                <span className="text-sm font-semibold text-gray-500">{anyEmployeeLabel}</span>
+                <span className="text-[13px] sm:text-sm font-semibold text-gray-500 truncate">{anyEmployeeLabel}</span>
               </>
             )}
             <LockClosedIcon className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" />
           </div>
         ) : selectedUserId && selectedUser ? (
           <div className={PILL_FILLED}>
-            <button type="button" onClick={onEmployeeClick} className="flex items-center gap-2 min-w-0">
-              <div className="w-6 h-6 rounded-full bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center text-white text-xs font-semibold shadow-sm ring-2 ring-white/50 flex-shrink-0">
+            <button type="button" onClick={onEmployeeClick} className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+              <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-full bg-gradient-to-br from-accent-500 to-accent-600 flex items-center justify-center text-white text-[9px] sm:text-xs font-semibold shadow-sm ring-2 ring-white/50 flex-shrink-0">
                 {selectedUser.first_name?.[0]}{selectedUser.last_name?.[0]}
               </div>
-              <span className="text-sm font-semibold text-primary-800 truncate">
-                {selectedUser.first_name} {selectedUser.last_name}
+              <span className="text-[13px] sm:text-sm font-semibold text-primary-800 truncate">
+                <span className="sm:hidden">{selectedUser.first_name}</span>
+                <span className="hidden sm:inline">{selectedUser.first_name} {selectedUser.last_name}</span>
               </span>
             </button>
             {users.length > 1 && (
@@ -111,20 +131,20 @@ export default function JobFormAttachmentBar({
           </div>
         ) : (
           <button type="button" onClick={onEmployeeClick} className={PILL_EMPTY}>
-            <UserIcon className="w-4 h-4 text-gray-400" />
-            <span>{assignEmployeeLabel}</span>
-            <PlusIcon className="w-3 h-3 text-gray-400" />
+            <UserIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <Label long={assignEmployeeLabel} short={assignEmployeeShort} />
+            <PlusIcon className="hidden sm:block w-3 h-3 text-gray-400" />
           </button>
         )}
       </div>
 
       {/* Time */}
-      <div className="relative flex-shrink-0">
+      <div className="relative min-w-0 sm:flex-shrink-0">
         {hasTime ? (
           <div className={PILL_FILLED}>
-            <button type="button" onClick={onTimeClick} className="flex items-center gap-2 min-w-0">
+            <button type="button" onClick={onTimeClick} className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <ClockIcon className="w-4 h-4 text-accent-600 flex-shrink-0" />
-              <span className="text-sm font-semibold text-primary-800 truncate">{timeDisplay}</span>
+              <span className="text-[13px] sm:text-sm font-semibold text-primary-800 truncate">{timeDisplay}</span>
             </button>
             <button
               type="button"
@@ -137,20 +157,20 @@ export default function JobFormAttachmentBar({
           </div>
         ) : (
           <button type="button" onClick={onTimeClick} className={PILL_EMPTY}>
-            <ClockIcon className="w-4 h-4 text-gray-400" />
-            <span>{addTimeLabel}</span>
-            <PlusIcon className="w-3 h-3 text-gray-400" />
+            <ClockIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <Label long={addTimeLabel} short={addTimeShort} />
+            <PlusIcon className="hidden sm:block w-3 h-3 text-gray-400" />
           </button>
         )}
       </div>
 
       {/* Note */}
-      <div className="relative flex-shrink-0">
+      <div className="relative min-w-0 sm:flex-shrink-0">
         {hasNote ? (
           <div className={PILL_FILLED}>
-            <button type="button" onClick={onNoteClick} className="flex items-center gap-2 min-w-0">
+            <button type="button" onClick={onNoteClick} className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <DocumentTextIcon className="w-4 h-4 text-accent-600 flex-shrink-0" />
-              <span className="text-sm font-semibold text-primary-800 truncate">
+              <span className="text-[13px] sm:text-sm font-semibold text-primary-800 truncate">
                 {jobNote.length > 20 ? `${jobNote.substring(0, 20)}...` : jobNote}
               </span>
             </button>
@@ -165,9 +185,9 @@ export default function JobFormAttachmentBar({
           </div>
         ) : (
           <button type="button" onClick={onNoteClick} className={PILL_EMPTY}>
-            <DocumentTextIcon className="w-4 h-4 text-gray-400" />
-            <span>{addNoteLabel}</span>
-            <PlusIcon className="w-3 h-3 text-gray-400" />
+            <DocumentTextIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <Label long={addNoteLabel} short={addNoteShort} />
+            <PlusIcon className="hidden sm:block w-3 h-3 text-gray-400" />
           </button>
         )}
       </div>

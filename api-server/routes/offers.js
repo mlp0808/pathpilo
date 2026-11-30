@@ -6,10 +6,17 @@
  *   GET    /api/offers
  *   GET    /api/offers/:id
  *   PATCH  /api/offers/:id
- *   POST   /api/offers/:id/send
+ *   POST   /api/offers/:id/send       { to?, save_to_client? }
+ *   POST   /api/offers/:id/mark-sent  { channel, to? }   (sent outside the app)
  *   POST   /api/offers/:id/confirm    { job_id? }   (accepted → booked)
  *   POST   /api/offers/:id/archive | /restore
+ *   POST   /api/offers/:id/duplicate  (new draft, same conversation)
+ *   GET    /api/offers/:id/revisions  (every version the client could see)
  *   DELETE /api/offers/:id            (revoke)
+ *
+ * An offer is 'sent' only once it reached the client: emailed by us, logged by the
+ * user, or its link opened. Accepted, declined and withdrawn offers are locked; sent
+ * ones are edited in place and each content change is kept in offer_revisions.
  *
  * Public (mounted at /api/public/offers):
  *   GET  /:token                       (?preview=1 skips the "viewed" stamp)
@@ -30,6 +37,13 @@ const { ensureItemCatalogSchema } = require('../utils/itemCatalogSchema');
 const { ensurePipelineSchema } = require('../utils/pipelineSchema');
 const { createNotification } = require('../utils/notifications');
 const { scheduleAutomationSendsForJob } = require('../utils/automatedEmails');
+const {
+  ensureConversationSchema,
+  markClientActivity,
+  markActivity,
+} = require('../utils/conversations');
+const { threadEnvelope } = require('../utils/conversationEmail');
+const { buildOfferPdf } = require('../utils/offerPdf');
 const {
   ensureSnapshotColumns,
   taxLabelFor,
@@ -160,6 +174,32 @@ async function ensureOffersSchema() {
     `ALTER TABLE offers ADD COLUMN IF NOT EXISTS confirmed_at TIMESTAMP`,
     `ALTER TABLE offers ADD COLUMN IF NOT EXISTS archived_at TIMESTAMP`,
     `ALTER TABLE offers ADD COLUMN IF NOT EXISTS state TEXT`,
+    // 'online' = client picks a day on the offer page; 'pdf' = days are listed only.
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS delivery VARCHAR(10) NOT NULL DEFAULT 'online'`,
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS last_sent_at TIMESTAMP`,
+    // Set on a duplicate so the app can offer to withdraw the original once the copy is sent.
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS replaces_offer_id INTEGER`,
+    // How the latest version reached the client: 'email' (by us) or a channel the user logged.
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS sent_via VARCHAR(20)`,
+    `ALTER TABLE offers ADD COLUMN IF NOT EXISTS sent_to TEXT`,
+    // What the client could see, one row per content change while the offer was out.
+    `CREATE TABLE IF NOT EXISTS offer_revisions (
+       id SERIAL PRIMARY KEY,
+       offer_id INTEGER NOT NULL,
+       company_id INTEGER NOT NULL,
+       version INTEGER NOT NULL,
+       fingerprint TEXT NOT NULL,
+       document JSONB NOT NULL,
+       emailed_to TEXT,
+       emailed_at TIMESTAMP,
+       created_at TIMESTAMP NOT NULL DEFAULT NOW()
+     )`,
+    // channel: 'email' or a logged one (sms, own_email, in_person, other, link); sent_at: when this version reached the client.
+    `ALTER TABLE offer_revisions ADD COLUMN IF NOT EXISTS channel VARCHAR(20)`,
+    `ALTER TABLE offer_revisions ADD COLUMN IF NOT EXISTS sent_at TIMESTAMP`,
+    `UPDATE offer_revisions SET channel = 'email', sent_at = emailed_at WHERE emailed_at IS NOT NULL AND channel IS NULL`,
+    `CREATE INDEX IF NOT EXISTS idx_offer_revisions_offer ON offer_revisions(offer_id, version)`,
     `CREATE INDEX IF NOT EXISTS idx_offers_company ON offers(company_id)`,
     `CREATE INDEX IF NOT EXISTS idx_offers_token ON offers(token)`,
     `CREATE INDEX IF NOT EXISTS idx_offers_lead ON offers(lead_id)`,
@@ -167,7 +207,65 @@ async function ensureOffersSchema() {
   for (const sql of alters) await pool.query(sql);
   await ensureSnapshotColumns(pool).catch(() => {});
   await ensurePipelineSchema(pool);
+  await ensureConversationSchema(pool);
+  await backfillOfferLeads().catch((e) => console.warn('[offers] lead backfill failed:', e?.message || e));
   schemaEnsured = true;
+}
+
+/**
+ * Every offer lives in a conversation. Offers made without a request get a
+ * lead of their own (source 'offer') so they show up in the same inbox.
+ */
+async function createOfferLead(db, companyId, o, opts = {}) {
+  const hasClient = !!o.client_name;
+  const first = String((hasClient ? o.client_name : o.contact_name) || '').trim().slice(0, 100) || null;
+  const last = hasClient ? String(o.client_last_name || '').trim().slice(0, 100) || null : null;
+  const res = await db.query(
+    `INSERT INTO leads
+       (company_id, source, status, first_name, last_name, email, phone, address, zip_code, city,
+        client_id, created_at, updated_at, activity_at, seen_at, client_activity_at, client_activity_kind)
+     VALUES ($1, 'offer', $2, $3, $4, $5, $6, $7, $8, $9, $10,
+             COALESCE($11::timestamp, NOW()), NOW(), COALESCE($12::timestamp, NOW()), $13, $14, $15)
+     RETURNING id`,
+    [
+      companyId, opts.status || 'quoted', first, last,
+      String(o.contact_email || o.client_email || '').trim().slice(0, 255) || null,
+      String(o.contact_phone || o.client_phone || '').trim().slice(0, 50) || null,
+      o.address || null, o.zip_code ? String(o.zip_code).slice(0, 20) : null, o.city ? String(o.city).slice(0, 100) : null,
+      o.client_id || null,
+      opts.createdAt || null, opts.activityAt || null,
+      opts.seenAt === undefined ? new Date() : opts.seenAt,
+      opts.clientActivityAt || null, opts.clientActivityKind || null,
+    ]
+  );
+  return res.rows[0].id;
+}
+
+let offerLeadsBackfilled = false;
+async function backfillOfferLeads() {
+  if (offerLeadsBackfilled) return;
+  const rows = await pool.query(
+    `SELECT o.*, c.name AS client_name, c.last_name AS client_last_name,
+            c.email AS client_email, c.phone AS client_phone
+     FROM offers o LEFT JOIN clients c ON c.id = o.client_id
+     WHERE o.lead_id IS NULL AND o.status <> 'revoked'
+     ORDER BY o.id`
+  );
+  for (const o of rows.rows) {
+    const needsConfirm = o.status === 'accepted' && !o.confirmed_at && !o.archived_at;
+    const status = o.archived_at ? 'lost' : o.status === 'accepted' && o.confirmed_at ? 'won' : 'quoted';
+    const answered = o.status === 'accepted' ? o.accepted_at : o.status === 'declined' ? o.declined_at : null;
+    const leadId = await createOfferLead(pool, o.company_id, o, {
+      status,
+      createdAt: o.created_at,
+      activityAt: o.updated_at || o.created_at,
+      seenAt: needsConfirm ? null : new Date(),
+      clientActivityAt: answered,
+      clientActivityKind: answered ? `offer.${o.status}` : null,
+    });
+    await pool.query('UPDATE offers SET lead_id = $1 WHERE id = $2 AND lead_id IS NULL', [leadId, o.id]);
+  }
+  offerLeadsBackfilled = true;
 }
 
 function sanitizeItems(raw) {
@@ -316,6 +414,7 @@ function buildDocument(offer, company) {
   return {
     number: formatNumber(offer.offer_number),
     status: offer.status,
+    delivery: offer.delivery === 'pdf' ? 'pdf' : 'online',
     title: offer.title || totals.items[0]?.title || '',
     message: offer.message || '',
     createdAt: offer.created_at,
@@ -416,6 +515,102 @@ function listRow(offer) {
   };
 }
 
+// ── Versions ────────────────────────────────────────────────────────────────
+
+/** Answered or withdrawn offers are final; changes go through a duplicate. */
+const LOCKED_STATUSES = ['accepted', 'declined', 'revoked'];
+const LOCKED_ERROR = { error: 'This offer is closed. Duplicate it to make changes.', code: 'locked' };
+
+function offerFingerprint(o) {
+  const content = {
+    title: o.title || '',
+    message: o.message || '',
+    items: parseJsonArray(o.items).map(normalizeItem),
+    days: parseJsonArray(o.proposed_dates).map((d) => d?.date || null),
+    tax: Number(o.tax_rate) || 0,
+    valid: o.valid_until instanceof Date ? ymd(o.valid_until) : o.valid_until || null,
+    delivery: o.delivery || 'online',
+    to: [o.contact_name, o.address, o.zip_code, o.city].map((v) => v || ''),
+  };
+  return crypto.createHash('sha1').update(JSON.stringify(content)).digest('hex');
+}
+
+async function latestRevision(offerId) {
+  const r = await pool.query(
+    'SELECT id, version, fingerprint FROM offer_revisions WHERE offer_id = $1 ORDER BY version DESC LIMIT 1',
+    [offerId]
+  );
+  return r.rows[0] || null;
+}
+
+/**
+ * Stores a copy of the offer as the client sees it. Unchanged content keeps its
+ * version (a re-send only marks it emailed); changed content becomes the next version.
+ */
+async function recordRevision(offer, company, { emailedTo = null, channel = null, at = null } = {}) {
+  const fingerprint = offerFingerprint(offer);
+  const last = await latestRevision(offer.id);
+  const via = emailedTo ? 'email' : channel;
+  if (last && last.fingerprint === fingerprint) {
+    if (via) {
+      await pool.query(
+        `UPDATE offer_revisions SET
+           emailed_to = COALESCE(emailed_to, $2::text),
+           emailed_at = CASE WHEN $2::text IS NULL THEN emailed_at ELSE COALESCE(emailed_at, NOW()) END,
+           channel = COALESCE(channel, $3::text), sent_at = COALESCE(sent_at, NOW())
+         WHERE id = $1`,
+        [last.id, emailedTo, via]
+      );
+    }
+    return { version: last.version, changed: false };
+  }
+  const version = (last?.version || 0) + 1;
+  await pool.query(
+    `INSERT INTO offer_revisions (offer_id, company_id, version, fingerprint, document, emailed_to, emailed_at, channel, sent_at, created_at)
+     VALUES ($1, $2, $3, $4, $5::jsonb, $6::text, CASE WHEN $6::text IS NULL THEN NULL ELSE NOW() END,
+             $7::text, CASE WHEN $7::text IS NULL THEN NULL ELSE NOW() END, COALESCE($8::timestamp, NOW()))`,
+    [offer.id, offer.company_id, version, fingerprint, JSON.stringify(buildDocument(offer, company)), emailedTo, via, at]
+  );
+  // "Opened" describes the version the client has now, so a changed offer starts unopened.
+  await pool.query(
+    'UPDATE offers SET version = $2, viewed_at = CASE WHEN $3::boolean THEN NULL ELSE viewed_at END WHERE id = $1',
+    [offer.id, version, !!last]
+  );
+  return { version, changed: !!last };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Ways a user can log that they got the offer to the client themselves. */
+const MANUAL_CHANNELS = ['sms', 'own_email', 'in_person', 'other'];
+
+/**
+ * The address an offer went to becomes the conversation's address when it has none,
+ * and the client card's when the user asked for that (or the card has none either).
+ */
+async function saveRecipientEmail(offer, email, saveToClient) {
+  if (!email) return;
+  if (offer.lead_id) {
+    await pool.query(
+      `UPDATE leads SET email = $2, updated_at = NOW() WHERE id = $1 AND (email IS NULL OR email = '' OR $3::boolean)`,
+      [offer.lead_id, email, !!saveToClient]
+    ).catch((e) => console.warn('[offers] lead email update failed:', e?.message || e));
+  }
+  if (offer.client_id && saveToClient) {
+    await pool.query(
+      'UPDATE clients SET email = $3, updated_at = NOW() WHERE id = $1 AND company_id = $2',
+      [offer.client_id, offer.company_id, email]
+    ).catch((e) => console.warn('[offers] client email update failed:', e?.message || e));
+  }
+}
+
+/** Offers sent before versions existed get their sent state stored as version 1 before the first change. */
+async function ensureBaselineRevision(offer, company) {
+  if (offer.status !== 'sent') return;
+  if (await latestRevision(offer.id)) return;
+  await recordRevision(offer, company, { at: offer.last_sent_at || offer.sent_at || null });
+}
+
 // ── Email ───────────────────────────────────────────────────────────────────
 
 const EMAIL_UI = {
@@ -433,11 +628,16 @@ const EMAIL_UI = {
     subtotal: 'Subtotal',
     days: 'Suggested days',
     cta: 'View and accept offer',
+    ctaPdf: 'View offer',
+    pdfHint: 'The offer is attached as a PDF. Reply to this email with the day that suits you.',
+    questions: 'Questions? Just reply to this email.',
     plainLink: 'Or open this link:',
     hello: 'Hi',
     lead: (company) => `Thank you for your interest. Here is your offer from ${company}.`,
     signOff: 'Kind regards',
     subject: (company, num) => `Offer${num ? ` #${num}` : ''} from ${company}`,
+    updatedSubject: (company, num) => `Updated offer${num ? ` #${num}` : ''} from ${company}`,
+    updatedNote: 'We have updated your offer. This version replaces the one you received earlier.',
     acceptedSubject: (name, num) => `${name || 'A client'} accepted offer${num ? ` #${num}` : ''}`,
     acceptedBody: 'accepted the offer',
     booked: 'Wants',
@@ -464,11 +664,16 @@ const EMAIL_UI = {
     subtotal: 'Subtotal',
     days: 'Forslag til dage',
     cta: 'Se og accepter tilbud',
+    ctaPdf: 'Se tilbud',
+    pdfHint: 'Tilbuddet er vedhæftet som PDF. Svar på denne e-mail med den dag, der passer dig.',
+    questions: 'Spørgsmål? Svar blot på denne e-mail.',
     plainLink: 'Eller åbn dette link:',
     hello: 'Hej',
     lead: (company) => `Tak for din interesse. Her er dit tilbud fra ${company}.`,
     signOff: 'Venlig hilsen',
     subject: (company, num) => `Tilbud${num ? ` #${num}` : ''} fra ${company}`,
+    updatedSubject: (company, num) => `Opdateret tilbud${num ? ` #${num}` : ''} fra ${company}`,
+    updatedNote: 'Vi har opdateret dit tilbud. Denne version erstatter den, du fik tidligere.',
     acceptedSubject: (name, num) => `${name || 'En kunde'} har accepteret tilbud${num ? ` #${num}` : ''}`,
     acceptedBody: 'har accepteret tilbuddet',
     booked: 'Ønsker',
@@ -508,8 +713,9 @@ function dateFmt(value, locale, opts) {
   });
 }
 
-function buildOfferEmail(doc, link) {
+function buildOfferEmail(doc, link, { canReply = false, updated = false } = {}) {
   const ui = EMAIL_UI[doc.locale] || EMAIL_UI.en;
+  const isPdf = doc.delivery === 'pdf';
   const money = (n) => escapeHtml(moneyFmt(n, doc.currency, doc.moneyLocale));
   const logo = absoluteLogoUrl(doc.company.logoUrl);
   const company = escapeHtml(doc.company.name);
@@ -541,9 +747,12 @@ function buildOfferEmail(doc, link) {
       </div>`
     : '';
 
-  const lead = doc.message
+  const updatedNote = updated
+    ? `<p style="margin:0 0 16px;padding:10px 14px;border-radius:8px;background:#fffbeb;border:1px solid #fde68a;font-size:14px;line-height:1.5;color:#92400e;${cell}">${escapeHtml(ui.updatedNote)}</p>`
+    : '';
+  const lead = updatedNote + (doc.message
     ? `<p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4b5563;${cell}">${escapeHtml(doc.message).replace(/\n/g, '<br>')}</p>`
-    : `<p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4b5563;${cell}">${escapeHtml(ui.lead(doc.company.name))}</p>`;
+    : `<p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#4b5563;${cell}">${escapeHtml(ui.lead(doc.company.name))}</p>`);
 
   const offerTitle = doc.number ? `#${escapeHtml(doc.number)}` : escapeHtml(doc.title);
 
@@ -625,12 +834,15 @@ ${lead}
 
 ${daysBlock}
 
+${isPdf ? `<p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#374151;${cell}">${escapeHtml(ui.pdfHint)}</p>` : ''}
+
 <div style="margin:0 0 28px;text-align:center;">
-  <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 28px;background:#111827;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;${cell}">${escapeHtml(ui.cta)}</a>
+  <a href="${escapeHtml(link)}" style="display:inline-block;padding:12px 28px;background:${isPdf ? '#ffffff' : '#111827'};color:${isPdf ? '#111827' : '#ffffff'};border:1px solid ${isPdf ? '#e5e7eb' : '#111827'};text-decoration:none;border-radius:8px;font-size:14px;font-weight:600;${cell}">${escapeHtml(isPdf ? ui.ctaPdf : ui.cta)}</a>
   <p style="margin:14px 0 0;font-size:12px;line-height:1.5;color:#9ca3af;${cell}">${escapeHtml(ui.plainLink)}<br/><span style="color:#6b7280;word-break:break-all;">${escapeHtml(link)}</span></p>
 </div>
 
-<p style="margin:0;font-size:14px;line-height:1.55;color:#374151;${cell}">${escapeHtml(ui.signOff)}<br/><strong style="color:#111827;">${company}</strong></p>`;
+<p style="margin:0;font-size:14px;line-height:1.55;color:#374151;${cell}">${escapeHtml(ui.signOff)}<br/><strong style="color:#111827;">${company}</strong></p>
+${canReply ? `<p style="margin:20px 0 0;font-size:12px;line-height:1.5;color:#9ca3af;${cell}">${escapeHtml(ui.questions)}</p>` : ''}`;
 
   const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
@@ -650,30 +862,59 @@ ${daysBlock}
   const text = [
     `${ui.hello}${firstName ? ` ${doc.client.name.split(/\s+/)[0]}` : ''},`,
     '',
+    ...(updated ? [ui.updatedNote, ''] : []),
     doc.message || ui.lead(doc.company.name),
     '',
     ...doc.items.map((it) => `${it.quantity !== 1 ? `${it.quantity} × ` : ''}${it.title} — ${moneyFmt(it.lineTotal, doc.currency, doc.moneyLocale)}`),
     '',
     `${ui.total}: ${moneyFmt(doc.total, doc.currency, doc.moneyLocale)}`,
+    ...(doc.days.length ? ['', `${ui.days}: ${doc.days.map((d) => dateFmt(d.date, doc.dateLocale, { weekday: 'short', day: 'numeric', month: 'short' })).join(', ')}`] : []),
     '',
-    `${ui.cta}: ${link}`,
+    ...(isPdf ? [ui.pdfHint, ''] : []),
+    `${isPdf ? ui.ctaPdf : ui.cta}: ${link}`,
+    ...(canReply ? ['', ui.questions] : []),
   ].join('\n');
 
-  return { html, text, subject: ui.subject(doc.company.name, doc.number) };
+  return { html, text, subject: (updated ? ui.updatedSubject : ui.subject)(doc.company.name, doc.number) };
 }
 
-async function sendOfferEmail(offer, company, toOverride) {
+function offerPdfFilename(doc) {
+  const ui = EMAIL_UI[doc.locale] || EMAIL_UI.en;
+  return `${ui.doc}${doc.number ? `-${doc.number}` : ''}.pdf`;
+}
+
+async function sendOfferEmail(offer, company, toOverride, { updated = false } = {}) {
   const to = String(toOverride || offer.client_email || offer.contact_email || '').trim();
   if (!to) return { sent: false, error: 'No email address' };
   const doc = buildDocument(offer, company);
-  const { html, text, subject } = buildOfferEmail(doc, publicUrlFor(offer.token));
-  await sendEmail({ to, subject, html, text, companyId: offer.company_id, fromName: company?.name || undefined });
+  const lead = offer.lead_id
+    ? (await pool.query('SELECT id, company_id FROM leads WHERE id = $1', [offer.lead_id])).rows[0]
+    : null;
+  const env = lead ? await threadEnvelope(pool, lead) : null;
+  const { html, text, subject } = buildOfferEmail(doc, publicUrlFor(offer.token), { canReply: !!env?.replyTo, updated });
+  const attachments = doc.delivery === 'pdf'
+    ? [{ filename: offerPdfFilename(doc), content: await buildOfferPdf(doc), type: 'application/pdf' }]
+    : undefined;
+  await sendEmail({
+    to,
+    subject,
+    html,
+    text,
+    attachments,
+    companyId: offer.company_id,
+    fromName: company?.name || undefined,
+    replyTo: env?.replyTo || undefined,
+    forceReplyTo: !!env?.replyTo,
+    headers: env?.headers,
+    // The standard footer says "do not reply" — wrong when replies land in the thread.
+    skipFooter: !!env?.replyTo,
+  });
   return { sent: true, to };
 }
 
 function pipelineLink(company, offerId) {
   const slug = company?.slug ? `/${company.slug}` : '';
-  return `${getWebAppBaseUrl()}${slug}/offers?id=${offerId}`;
+  return `${getWebAppBaseUrl()}${slug}/pipeline?offer=${offerId}`;
 }
 
 async function notifyCompanyAccepted(offer, company, chosenDate) {
@@ -750,6 +991,10 @@ ${logo ? `<div style="margin:0 0 18px;"><img src="${escapeHtml(logo)}" alt="${es
     <tr><td style="padding:24px 22px;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;">${inner}${STANDARD_FOOTER_PLACEHOLDER}</td></tr>
   </table>
 </td></tr></table></body></html>`;
+  const lead = offer.lead_id
+    ? (await pool.query('SELECT id, company_id FROM leads WHERE id = $1', [offer.lead_id])).rows[0]
+    : null;
+  const env = lead ? await threadEnvelope(pool, lead) : null;
   await sendEmail({
     to,
     subject: ui.confirmedSubject(doc.company.name),
@@ -757,6 +1002,9 @@ ${logo ? `<div style="margin:0 0 18px;"><img src="${escapeHtml(logo)}" alt="${es
     text: `${ui.confirmedLead}\n${when}\n${where}`.trim(),
     companyId: offer.company_id,
     fromName: company?.name || undefined,
+    replyTo: env?.replyTo || undefined,
+    forceReplyTo: !!env?.replyTo,
+    skipFooter: !!env?.replyTo,
   });
   return true;
 }
@@ -787,6 +1035,7 @@ function readBody(body, existing) {
     lat: Number.isFinite(Number(pick('lat', existing?.lat))) && pick('lat', existing?.lat) != null ? Number(pick('lat', existing?.lat)) : null,
     lng: Number.isFinite(Number(pick('lng', existing?.lng))) && pick('lng', existing?.lng) != null ? Number(pick('lng', existing?.lng)) : null,
     message: String(pick('message', existing?.message ?? '') || '').trim() || null,
+    delivery: pick('delivery', existing?.delivery ?? 'online') === 'pdf' ? 'pdf' : 'online',
   };
 }
 
@@ -816,6 +1065,15 @@ router.post('/', async (req, res) => {
       const check = await pool.query('SELECT id FROM leads WHERE id = $1 AND company_id = $2', [body.lead_id, companyId]);
       if (check.rows.length === 0) return res.status(404).json({ error: 'Lead not found' });
       leadId = check.rows[0].id;
+    } else {
+      let client = null;
+      if (fields.client_id) {
+        client = (await pool.query(
+          'SELECT name AS client_name, last_name AS client_last_name, email AS client_email, phone AS client_phone FROM clients WHERE id = $1',
+          [fields.client_id]
+        )).rows[0] || null;
+      }
+      leadId = await createOfferLead(pool, companyId, { ...fields, ...(client || {}) });
     }
 
     const taxRate = sanitizeTaxRate(body.tax_rate, 0);
@@ -837,21 +1095,28 @@ router.post('/', async (req, res) => {
           contact_name, contact_email, contact_phone,
           address, zip_code, city, lat, lng,
           service_minutes, price, items, proposed_dates,
-          offer_number, tax_rate, valid_until, sent_at, lead_id, state)
+          offer_number, tax_rate, valid_until, sent_at, lead_id, state, delivery)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::jsonb,$19,$20,$21,
-               CASE WHEN $22::boolean THEN NOW() ELSE NULL END, $23, $24)
+               CASE WHEN $22::boolean THEN NOW() ELSE NULL END, $23, $24, $25)
        RETURNING *`,
       [
         companyId, fields.client_id, token, status, title, fields.message,
         fields.contact_name, fields.contact_email, fields.contact_phone,
         fields.address, fields.zip_code, fields.city, fields.lat, fields.lng,
         totals.minutes || null, totals.total, JSON.stringify(items), JSON.stringify(dates),
-        offerNumber, taxRate, validUntil, status === 'sent', leadId, fields.state,
+        offerNumber, taxRate, validUntil, status === 'sent', leadId, fields.state, fields.delivery,
       ]
     );
 
     await advanceLead(pool, companyId, leadId, 'quoted', fields.client_id);
-    const offer = await loadOffer(companyId, result.rows[0].id);
+    await markActivity(pool, leadId);
+    let offer = await loadOffer(companyId, result.rows[0].id);
+    if (offer.status === 'sent') {
+      const channel = MANUAL_CHANNELS.includes(body.sent_via) ? body.sent_via : 'other';
+      await pool.query('UPDATE offers SET last_sent_at = sent_at, sent_via = $2 WHERE id = $1', [offer.id, channel]);
+      await recordRevision(offer, await loadCompany(companyId), { channel });
+      offer = await loadOffer(companyId, offer.id);
+    }
     res.status(201).json({ offer: listRow(offer) });
   } catch (error) {
     console.error('Error creating offer:', error);
@@ -879,7 +1144,7 @@ router.get('/', async (req, res) => {
       `${OFFER_SELECT}
        WHERE ${where}
        ORDER BY o.created_at DESC
-       LIMIT 500`,
+       LIMIT 2000`,
       params
     );
     res.json({ offers: result.rows.map(listRow) });
@@ -911,7 +1176,9 @@ router.patch('/:id', async (req, res) => {
     if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
     const existing = await loadOffer(companyAccess.companyId, req.params.id);
     if (!existing) return res.status(404).json({ error: 'Offer not found' });
-    if (existing.status === 'accepted') return res.status(409).json({ error: 'Accepted offers cannot be edited' });
+    if (LOCKED_STATUSES.includes(existing.status)) return res.status(409).json(LOCKED_ERROR);
+    const company = await loadCompany(companyAccess.companyId);
+    await ensureBaselineRevision(existing, company);
 
     const body = req.body || {};
     const items = body.items !== undefined ? sanitizeItems(body.items) : parseJsonArray(existing.items);
@@ -930,7 +1197,8 @@ router.patch('/:id', async (req, res) => {
     const validUntil = body.valid_until !== undefined
       ? resolveValidUntil(body.valid_until)
       : existing.valid_until;
-    const status = body.status === 'sent' ? 'sent' : body.status === 'draft' ? 'draft' : existing.status;
+    // Only /send and /mark-sent put an offer out; an edit never does.
+    const status = existing.status;
 
     await pool.query(
       `UPDATE offers SET
@@ -941,7 +1209,7 @@ router.patch('/:id', async (req, res) => {
          tax_rate = $16, valid_until = $17, status = $18::text,
          sent_at = CASE WHEN $18::text = 'sent' AND sent_at IS NULL THEN NOW() ELSE sent_at END,
          declined_at = CASE WHEN $18::text = 'declined' THEN declined_at ELSE NULL END,
-         state = $21,
+         state = $21, delivery = $22,
          updated_at = NOW()
        WHERE id = $19 AND company_id = $20`,
       [
@@ -950,10 +1218,15 @@ router.patch('/:id', async (req, res) => {
         fields.address, fields.zip_code, fields.city, fields.lat, fields.lng,
         totals.minutes || null, totals.total, JSON.stringify(items), JSON.stringify(dates),
         taxRate, validUntil, status,
-        existing.id, companyAccess.companyId, fields.state,
+        existing.id, companyAccess.companyId, fields.state, fields.delivery,
       ]
     );
-    const offer = await loadOffer(companyAccess.companyId, existing.id);
+    let offer = await loadOffer(companyAccess.companyId, existing.id);
+    // A sent offer's link shows the change straight away, so it is a new version even before it's emailed.
+    if (offer.status === 'sent') {
+      await recordRevision(offer, company);
+      offer = await loadOffer(companyAccess.companyId, existing.id);
+    }
     res.json({ offer: listRow(offer) });
   } catch (error) {
     console.error('Error updating offer:', error);
@@ -968,14 +1241,27 @@ router.post('/:id/send', async (req, res) => {
     if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
     const offer = await loadOffer(companyAccess.companyId, req.params.id);
     if (!offer) return res.status(404).json({ error: 'Offer not found' });
-    if (offer.status === 'accepted') return res.status(409).json({ error: 'Offer already accepted' });
+    if (LOCKED_STATUSES.includes(offer.status)) return res.status(409).json(LOCKED_ERROR);
 
-    const toOverride = String(req.body?.to || '').trim() || null;
+    const toOverride = String(req.body?.to || '').trim().slice(0, 255) || null;
+    if (toOverride && !EMAIL_RE.test(toOverride)) return res.status(400).json({ error: 'That email address does not look right', code: 'bad_email' });
+    if (!toOverride && !String(offer.client_email || offer.contact_email || '').trim()) {
+      return res.status(400).json({ error: 'Add an email address to send the offer', code: 'no_email' });
+    }
     const company = await loadCompany(companyAccess.companyId);
+    await ensureBaselineRevision(offer, company);
+    const last = await latestRevision(offer.id);
+    const contentChanged = !last || last.fingerprint !== offerFingerprint(offer);
+    const nextVersion = contentChanged ? (last?.version || 0) + 1 : last.version;
     const sentAt = offer.sent_at || new Date();
     let result;
     try {
-      result = await sendOfferEmail({ ...offer, sent_at: sentAt, contact_email: toOverride || offer.contact_email }, company, toOverride);
+      result = await sendOfferEmail(
+        { ...offer, sent_at: sentAt, contact_email: toOverride || offer.contact_email },
+        company,
+        toOverride,
+        { updated: nextVersion > 1 }
+      );
     } catch (err) {
       console.error('Error sending offer email:', err?.message || err);
       return res.status(502).json({ error: 'Email could not be sent' });
@@ -983,13 +1269,17 @@ router.post('/:id/send', async (req, res) => {
     if (!result.sent) return res.status(400).json({ error: result.error });
 
     await pool.query(
-      `UPDATE offers SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), declined_at = NULL,
-              archived_at = NULL, updated_at = NOW(),
-              contact_email = COALESCE($2, contact_email)
+      `UPDATE offers SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), last_sent_at = NOW(),
+              declined_at = NULL, archived_at = NULL, updated_at = NOW(),
+              contact_email = COALESCE($2, contact_email), sent_via = 'email', sent_to = $3
        WHERE id = $1`,
-      [offer.id, toOverride]
+      [offer.id, toOverride, result.to]
     );
+    await saveRecipientEmail(offer, result.to, req.body?.save_to_client === true);
+    const sent = await loadOffer(companyAccess.companyId, offer.id);
+    await recordRevision(sent, company, { emailedTo: result.to });
     await advanceLead(pool, companyAccess.companyId, offer.lead_id, 'quoted', offer.client_id);
+    await markActivity(pool, offer.lead_id);
     const updated = await loadOffer(companyAccess.companyId, offer.id);
     res.json({ offer: listRow(updated), emailed: result.to });
   } catch (error) {
@@ -998,22 +1288,118 @@ router.post('/:id/send', async (req, res) => {
   }
 });
 
+/** The user got the offer to the client another way (their own email, a text, in person) and logs it. */
+router.post('/:id/mark-sent', async (req, res) => {
+  try {
+    await ensureOffersSchema();
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    const offer = await loadOffer(companyAccess.companyId, req.params.id);
+    if (!offer) return res.status(404).json({ error: 'Offer not found' });
+    if (LOCKED_STATUSES.includes(offer.status)) return res.status(409).json(LOCKED_ERROR);
+    const channel = String(req.body?.channel || '');
+    if (!MANUAL_CHANNELS.includes(channel)) return res.status(400).json({ error: 'Pick how you sent it' });
+    const to = String(req.body?.to || '').trim().slice(0, 255) || null;
+
+    const company = await loadCompany(companyAccess.companyId);
+    await ensureBaselineRevision(offer, company);
+    await pool.query(
+      `UPDATE offers SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), last_sent_at = NOW(),
+              declined_at = NULL, archived_at = NULL, updated_at = NOW(), sent_via = $2, sent_to = $3
+       WHERE id = $1`,
+      [offer.id, channel, to]
+    );
+    if (channel === 'own_email' && to && EMAIL_RE.test(to)) await saveRecipientEmail(offer, to, req.body?.save_to_client === true);
+    const sent = await loadOffer(companyAccess.companyId, offer.id);
+    await recordRevision(sent, company, { channel });
+    await advanceLead(pool, companyAccess.companyId, offer.lead_id, 'quoted', offer.client_id);
+    await markActivity(pool, offer.lead_id);
+    res.json({ offer: listRow(await loadOffer(companyAccess.companyId, offer.id)) });
+  } catch (error) {
+    console.error('Error marking offer sent:', error);
+    res.status(500).json({ error: 'Failed to mark the offer as sent' });
+  }
+});
+
 router.delete('/:id', async (req, res) => {
   try {
     await ensureOffersSchema();
     const companyAccess = getActiveCompanyId(req);
     if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    // Accepted offers can be withdrawn too (after a corrected duplicate went out); a job they booked stays.
     const result = await pool.query(
       `UPDATE offers SET status = 'revoked', updated_at = NOW()
-       WHERE id = $1 AND company_id = $2 AND status != 'accepted'
+       WHERE id = $1 AND company_id = $2 AND status != 'revoked'
        RETURNING id`,
       [req.params.id, companyAccess.companyId]
     );
-    if (result.rows.length === 0) return res.status(404).json({ error: 'Offer not found or already accepted' });
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Offer not found or already withdrawn' });
     res.json({ deleted: true });
   } catch (error) {
     console.error('Error deleting offer:', error);
     res.status(500).json({ error: 'Failed to delete offer' });
+  }
+});
+
+/** A new draft with the same content, in the same conversation. */
+router.post('/:id/duplicate', async (req, res) => {
+  try {
+    await ensureOffersSchema();
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    const { companyId } = companyAccess;
+    const source = await loadOffer(companyId, req.params.id);
+    if (!source) return res.status(404).json({ error: 'Offer not found' });
+
+    const today = ymd(new Date());
+    const dates = parseJsonArray(source.proposed_dates).filter((d) => d?.date && d.date >= today);
+    const numberRes = await pool.query(
+      'SELECT COALESCE(MAX(offer_number), 0) + 1 AS next FROM offers WHERE company_id = $1',
+      [companyId]
+    );
+    const result = await pool.query(
+      `INSERT INTO offers
+         (company_id, client_id, lead_id, token, status, title, message,
+          contact_name, contact_email, contact_phone, address, zip_code, city, lat, lng, state,
+          service_minutes, price, items, proposed_dates, offer_number, tax_rate, valid_until,
+          delivery, replaces_offer_id)
+       VALUES ($1,$2,$3,$4,'draft',$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb,$19::jsonb,$20,$21,$22,$23,$24)
+       RETURNING id`,
+      [
+        companyId, source.client_id, source.lead_id, crypto.randomBytes(24).toString('hex'),
+        source.title, source.message,
+        source.contact_name, source.contact_email, source.contact_phone,
+        source.address, source.zip_code, source.city, source.lat, source.lng, source.state,
+        source.service_minutes, source.price, JSON.stringify(parseJsonArray(source.items)), JSON.stringify(dates),
+        Number(numberRes.rows[0]?.next) || 1, source.tax_rate,
+        resolveValidUntil(undefined, { fallbackDefault: true }),
+        source.delivery || 'online', source.id,
+      ]
+    );
+    await markActivity(pool, source.lead_id);
+    const offer = await loadOffer(companyId, result.rows[0].id);
+    res.status(201).json({ offer: listRow(offer) });
+  } catch (error) {
+    console.error('Error duplicating offer:', error);
+    res.status(500).json({ error: 'Failed to duplicate offer' });
+  }
+});
+
+router.get('/:id/revisions', async (req, res) => {
+  try {
+    await ensureOffersSchema();
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    const result = await pool.query(
+      `SELECT version, emailed_to, emailed_at, channel, sent_at, created_at, document
+       FROM offer_revisions WHERE offer_id = $1 AND company_id = $2
+       ORDER BY version DESC`,
+      [req.params.id, companyAccess.companyId]
+    );
+    res.json({ revisions: result.rows });
+  } catch (error) {
+    console.error('Error listing offer revisions:', error);
+    res.status(500).json({ error: 'Failed to load versions' });
   }
 });
 
@@ -1080,6 +1466,7 @@ router.post('/:id/confirm', async (req, res) => {
     }
 
     mapTool.invalidateCompany(companyId);
+    await markActivity(pool, offer.lead_id);
     const updated = await loadOffer(companyId, offer.id);
     res.json({ offer: listRow(updated), emailed });
   } catch (error) {
@@ -1154,13 +1541,28 @@ publicRouter.get('/:token', async (req, res) => {
     const offer = await findOfferByToken(String(req.params.token));
     if (!offer || offer.status === 'revoked') return res.status(404).json({ error: 'Offer not found' });
 
-    if (req.query.preview !== '1' && !offer.viewed_at && offer.status === 'sent') {
+    const company = await loadCompany(offer.company_id);
+    if (req.query.preview !== '1' && offer.status === 'draft') {
+      // The user shared a draft's link without marking it sent; the client has it now.
+      const flipped = await pool.query(
+        `UPDATE offers SET status = 'sent', sent_at = COALESCE(sent_at, NOW()), last_sent_at = NOW(),
+                viewed_at = NOW(), sent_via = 'link', updated_at = NOW()
+         WHERE id = $1 AND status = 'draft' RETURNING id`,
+        [offer.id]
+      );
+      if (flipped.rows.length) {
+        const sent = await findOfferByToken(offer.token);
+        await recordRevision(sent, company, { channel: 'link' });
+        await pool.query('UPDATE offers SET viewed_at = NOW() WHERE id = $1', [offer.id]);
+        await markActivity(pool, offer.lead_id);
+        Object.assign(offer, sent);
+      }
+    } else if (req.query.preview !== '1' && !offer.viewed_at && offer.status === 'sent') {
       await pool.query(
         'UPDATE offers SET viewed_at = NOW() WHERE id = $1 AND viewed_at IS NULL',
         [offer.id]
       );
     }
-    const company = await loadCompany(offer.company_id);
     res.json({ document: buildDocument(offer, company) });
   } catch (error) {
     console.error('Error fetching public offer:', error);
@@ -1168,25 +1570,9 @@ publicRouter.get('/:token', async (req, res) => {
   }
 });
 
-publicRouter.post('/:token/accept', async (req, res) => {
-  try {
-    const offer = await findOfferByToken(String(req.params.token));
-    if (!offer || offer.status === 'revoked') return res.status(404).json({ error: 'Offer not found' });
-    if (offer.status === 'accepted') {
-      return res.status(409).json({ error: 'Offer already accepted', accepted_date: offer.accepted_date });
-    }
-    if (offer.valid_until && String(offer.valid_until instanceof Date ? ymd(offer.valid_until) : offer.valid_until).slice(0, 10) < ymd(new Date())) {
-      return res.status(410).json({ error: 'This offer has expired' });
-    }
-
-    const proposed = parseJsonArray(offer.proposed_dates);
+/** Accepts an offer: creates the client if needed and a *pending* job on the chosen day. */
+async function acceptOfferCore(offer, chosen) {
     const items = parseJsonArray(offer.items).map(normalizeItem);
-    let chosen = null;
-    if (proposed.length > 0) {
-      const chosenDate = String(req.body?.date || '').slice(0, 10);
-      chosen = proposed.find((d) => d.date === chosenDate) || null;
-      if (!chosen) return res.status(400).json({ error: 'Pick one of the suggested days' });
-    }
 
     // Schema DDL takes table locks; running it inside the transaction below deadlocks against our own inserts.
     if (chosen) await ensureItemCatalogSchema(pool);
@@ -1273,7 +1659,35 @@ publicRouter.post('/:token/accept', async (req, res) => {
     }
 
     mapTool.invalidateCompany(offer.company_id);
-    advanceLead(pool, offer.company_id, offer.lead_id, 'quoted', clientId);
+    await advanceLead(pool, offer.company_id, offer.lead_id, 'quoted', clientId);
+    return { jobId, clientId };
+}
+
+function isPastValid(offer) {
+  return !!offer.valid_until
+    && String(offer.valid_until instanceof Date ? ymd(offer.valid_until) : offer.valid_until).slice(0, 10) < ymd(new Date());
+}
+
+publicRouter.post('/:token/accept', async (req, res) => {
+  try {
+    const offer = await findOfferByToken(String(req.params.token));
+    if (!offer || offer.status === 'revoked') return res.status(404).json({ error: 'Offer not found' });
+    if (offer.status === 'accepted') {
+      return res.status(409).json({ error: 'Offer already accepted', accepted_date: offer.accepted_date });
+    }
+    if (offer.delivery === 'pdf') return res.status(409).json({ error: 'Reply to the email to accept this offer' });
+    if (isPastValid(offer)) return res.status(410).json({ error: 'This offer has expired' });
+
+    const proposed = parseJsonArray(offer.proposed_dates);
+    let chosen = null;
+    if (proposed.length > 0) {
+      const chosenDate = String(req.body?.date || '').slice(0, 10);
+      chosen = proposed.find((d) => d.date === chosenDate) || null;
+      if (!chosen) return res.status(400).json({ error: 'Pick one of the suggested days' });
+    }
+
+    const { jobId } = await acceptOfferCore(offer, chosen);
+    await markClientActivity(pool, offer.lead_id, 'offer.accepted');
     createNotification(pool, {
       companyId: offer.company_id,
       type: 'offer.accepted',
@@ -1292,6 +1706,64 @@ publicRouter.post('/:token/accept', async (req, res) => {
   }
 });
 
+/** PDF offers (and phone answers): the admin records the client's yes. Any day may be used. */
+router.post('/:id/mark-accepted', async (req, res) => {
+  try {
+    await ensureOffersSchema();
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    const offer = await loadOffer(companyAccess.companyId, req.params.id);
+    if (!offer || offer.status === 'revoked') return res.status(404).json({ error: 'Offer not found' });
+    if (offer.status === 'accepted') return res.status(409).json({ error: 'Offer already accepted' });
+
+    const date = sanitizeDate(req.body?.date);
+    const proposed = parseJsonArray(offer.proposed_dates);
+    const chosen = date
+      ? proposed.find((d) => d.date === date) || { date, user_id: null }
+      : null;
+    await acceptOfferCore(offer, chosen);
+    await markActivity(pool, offer.lead_id);
+    const updated = await loadOffer(companyAccess.companyId, offer.id);
+    res.json({ offer: listRow(updated) });
+  } catch (error) {
+    console.error('Error marking offer accepted:', error);
+    res.status(500).json({ error: 'Failed to accept offer' });
+  }
+});
+
+router.get('/:id/pdf', async (req, res) => {
+  try {
+    await ensureOffersSchema();
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) return res.status(companyAccess.status).json({ error: companyAccess.error });
+    const offer = await loadOffer(companyAccess.companyId, req.params.id);
+    if (!offer) return res.status(404).json({ error: 'Offer not found' });
+    const doc = buildDocument(offer, await loadCompany(companyAccess.companyId));
+    const pdf = await buildOfferPdf(doc);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `${req.query.inline === '1' ? 'inline' : 'attachment'}; filename="${offerPdfFilename(doc)}"`);
+    res.send(pdf);
+  } catch (error) {
+    console.error('Error building offer PDF:', error);
+    res.status(500).json({ error: 'Failed to build PDF' });
+  }
+});
+
+publicRouter.get('/:token/pdf', async (req, res) => {
+  try {
+    const offer = await findOfferByToken(String(req.params.token));
+    if (!offer || offer.status === 'revoked') return res.status(404).json({ error: 'Offer not found' });
+    const doc = buildDocument(offer, await loadCompany(offer.company_id));
+    const pdf = await buildOfferPdf(doc);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${offerPdfFilename(doc)}"`);
+    res.send(pdf);
+  } catch (error) {
+    console.error('Error building public offer PDF:', error);
+    res.status(500).json({ error: 'Failed to build PDF' });
+  }
+});
+
 publicRouter.post('/:token/decline', async (req, res) => {
   try {
     const offer = await findOfferByToken(String(req.params.token));
@@ -1306,6 +1778,7 @@ publicRouter.post('/:token/decline', async (req, res) => {
        WHERE id = $1`,
       [offer.id, reason]
     );
+    await markClientActivity(pool, offer.lead_id, 'offer.declined');
     createNotification(pool, {
       companyId: offer.company_id,
       type: 'offer.declined',
@@ -1326,3 +1799,9 @@ publicRouter.post('/:token/decline', async (req, res) => {
 
 module.exports = router;
 module.exports.publicRouter = publicRouter;
+module.exports.ensureOffersSchema = ensureOffersSchema;
+module.exports.OFFER_SELECT = OFFER_SELECT;
+module.exports.listRow = listRow;
+module.exports.loadCompany = loadCompany;
+module.exports.buildDocument = buildDocument;
+module.exports.publicUrlFor = publicUrlFor;

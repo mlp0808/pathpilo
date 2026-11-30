@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation'
 
 const SIGNUP_SESSION_STORAGE_KEY = 'pathpilo_signup_session'
 const IDLE_RESEND_MS = 30 * 60 * 1000
-const SKIP_PREFIXES = ['/admin', '/login', '/o/', '/reset-password', '/forgot-password']
+const SKIP_PREFIXES = ['/admin', '/login', '/o/', '/r/', '/reset-password', '/forgot-password']
 
 const enabled = process.env.NEXT_PUBLIC_ACTIVITY_TRACKING !== 'off'
 

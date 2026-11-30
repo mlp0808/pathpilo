@@ -24,12 +24,9 @@ import {
 } from '@heroicons/react/24/outline'
 import { openGuidesPanel } from '../config/guideEvents'
 import { apiUrl } from '../utils/api'
-import { clearClientLocaleStorage } from '../i18n'
 import { useAppI18n } from './I18nProvider'
 import VideoGuideModal from './VideoGuideModal'
-import SidebarAccountPanel from './SidebarAccountPanel'
 import SidebarSmsBar from './SidebarSmsBar'
-import { isOverwatchActive, stopOverwatchSession } from '../utils/overwatch'
 import { useCompanyPlan } from '../hooks/useCompanyPlan'
 import { useNotifications } from '../hooks/useNotifications'
 import CrownIcon from './icons/CrownIcon'
@@ -90,7 +87,6 @@ export default function MobileNavDrawer({
   const [isCompanyDropdownOpen, setIsCompanyDropdownOpen] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
   const [isVideoGuideOpen, setIsVideoGuideOpen] = useState(false)
-  const [overwatchActive, setOverwatchActive] = useState(false)
   const dropdownRef = useRef<HTMLDivElement>(null)
 
   const pathParts = pathname.split('/').filter(Boolean)
@@ -106,9 +102,6 @@ export default function MobileNavDrawer({
   const demoLocked = isDemoWorkspace(user as unknown as Record<string, unknown>)
   const settingsSections = demoLocked ? [] : buildSettingsNavSections(t, companySlug)
   const showCompanySwitcher = !demoLocked && user.companies && user.companies.length > 1
-  const displayName = `${user.firstName} ${user.lastName}`.trim()
-  const displayCompany = activeCompany?.name || user.companies?.[0]?.name || ''
-
   const companyBase = companySlug ? `/${companySlug}` : ''
   const jobsBase = companySlug ? `/${companySlug}/jobs` : '/jobs'
   const teamHref = companySlug ? `/${companySlug}/team` : '/team'
@@ -151,10 +144,6 @@ export default function MobileNavDrawer({
   const showTeamProBadge = !planLoading && !hasProAccess
 
   useEffect(() => {
-    setOverwatchActive(isOverwatchActive())
-  }, [])
-
-  useEffect(() => {
     if (!isOpen) return
     setActiveTab(!demoLocked && isSettingsPage ? 'settings' : 'menu')
   }, [isOpen, isSettingsPage, demoLocked])
@@ -189,23 +178,6 @@ export default function MobileNavDrawer({
     }
     return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [isCompanyDropdownOpen])
-
-  const handleLogout = () => {
-    clearClientLocaleStorage()
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
-    sessionStorage.removeItem('pathpilo_video_guide_dismissed')
-    window.location.href = '/'
-  }
-
-  const handleQuitOverwatch = () => {
-    const restored = stopOverwatchSession()
-    if (!restored) {
-      alert('No active overwatch session found.')
-      return
-    }
-    window.location.href = '/admin/companies'
-  }
 
   const handleCompanySwitch = async (companyId: number) => {
     if (isSwitching) return
@@ -309,17 +281,6 @@ export default function MobileNavDrawer({
           {activeTab === 'menu' ? (
             <>
               <div className="flex-1 overflow-y-auto min-h-0">
-                <SidebarAccountPanel
-                  companyName={displayCompany}
-                  userName={displayName}
-                  companySlug={companySlug}
-                  overwatchActive={overwatchActive}
-                  onLogout={handleLogout}
-                  onQuitOverwatch={handleQuitOverwatch}
-                  placement="drawer"
-                  onNavigate={onClose}
-                />
-
                 <nav className="px-0 py-2">
                   {navigation.map((item) => {
                     const Icon = item.icon

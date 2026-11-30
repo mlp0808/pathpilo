@@ -344,6 +344,13 @@
   .pb-safe-plus {
     padding-bottom: calc(var(--app-safe-bottom) + 1rem);
   }
+  /* Clears the phone tab bar (4rem) plus breathing room. */
+  .pb-bottom-nav {
+    padding-bottom: calc(var(--app-safe-bottom) + 5.5rem);
+  }
+  .bottom-above-nav {
+    bottom: calc(var(--app-safe-bottom) + 4rem);
+  }
 
   /* Hide native scrollbars while keeping scrollability — used on
      horizontally-scrolling rails (week strip, segmented controls). */

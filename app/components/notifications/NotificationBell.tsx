@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
   BellIcon,
+  ChatBubbleLeftRightIcon,
   CheckCircleIcon,
   EyeIcon,
   InboxArrowDownIcon,
@@ -54,6 +55,15 @@ export function describeNotification(n: AppNotification, t: Translate, locale: s
         body: [n.meta?.city, n.meta?.message].filter(Boolean).join(' · '),
         href,
         cta: t('app.notifications.reviewCta', 'Review'),
+      }
+    case 'lead.reply':
+      return {
+        Icon: ChatBubbleLeftRightIcon,
+        tone: 'bg-primary-50 text-primary-700',
+        title: fill(t('app.notifications.leadReply', '{name} replied'), vars),
+        body: n.meta?.message ? `“${n.meta.message}”` : '',
+        href,
+        cta: t('app.notifications.replyCta', 'Open'),
       }
     case 'offer.accepted':
       return {

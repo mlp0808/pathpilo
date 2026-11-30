@@ -26,6 +26,17 @@ async function ensureServiceLifecycleColumns() {
 
 const router = express.Router();
 
+const UPDATABLE_SERVICE_FIELDS = new Set([
+  'title',
+  'price',
+  'duration_minutes',
+  'default_quantity',
+  'bookkeeping_account',
+  'description',
+  'category',
+  'group_id',
+]);
+
 // Authentication middleware
 function authenticateToken(req, res, next) {
   const authHeader = req.headers['authorization'];
@@ -264,13 +275,23 @@ router.put('/:serviceId', authenticateToken, async (req, res) => {
       return res.status(400).json({ error: 'System items cannot be edited here' });
     }
 
+    if (updates.group_id !== undefined) {
+      const groupCheck = await pool.query(
+        'SELECT id FROM item_groups WHERE id = $1 AND company_id = $2',
+        [updates.group_id, companyId]
+      );
+      if (groupCheck.rows.length === 0) {
+        return res.status(400).json({ error: 'Item group not found' });
+      }
+    }
+
     // Build update query
     const fields = [];
     const values = [];
     let paramCount = 1;
 
     Object.keys(updates).forEach(key => {
-      if (updates[key] !== undefined && key !== 'id' && key !== 'company_id') {
+      if (updates[key] !== undefined && UPDATABLE_SERVICE_FIELDS.has(key)) {
         fields.push(`${key} = $${paramCount}`);
         values.push(updates[key]);
         paramCount++;

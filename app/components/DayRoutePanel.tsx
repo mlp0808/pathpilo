@@ -1,4 +1,4 @@
-﻿'use client'
+'use client'
 
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -948,7 +948,7 @@ function UserRoutePanel({
               <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
               </svg>
-              {t('app.jobsPage.addNewJob', 'Add new job')}
+              {t('app.routePlanner.addStop', 'Add a stop')}
             </button>
             <p className="text-center text-[11px] text-gray-400 mt-2.5 leading-snug">
               {t('app.routePlanner.emptyRouteHint', 'Add the first stop to start building this route.')}
@@ -1103,7 +1103,7 @@ function UserRoutePanel({
                       <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />
                       </svg>
-                      {t('app.jobsPage.addNewJob', 'Add new job')}
+                      {t('app.routePlanner.addStop', 'Add a stop')}
                     </button>
                   </div>
                 </div>
@@ -2045,24 +2045,6 @@ export default function DayRoutePanel({
       {/* Compact control strip (desktop sidebar) */}
       {!mobileSheet && (
       <>
-      {panelKind === 'round' && (
-        <div className="flex-shrink-0 px-3 pt-2.5 pb-1.5 flex items-center gap-2">
-          <RoundNameField
-            name={dateLabel}
-            placeholder={t('app.rounds.newRound', 'New round')}
-            onChange={onRoundNameChange || (() => {})}
-          />
-          {companySlug && (
-            <Link
-              href={`/${companySlug}/recurring/rounds`}
-              className="h-8 flex-shrink-0 inline-flex items-center px-2.5 rounded-xl text-[11px] font-bold text-gray-500 bg-gray-100 hover:bg-gray-200 hover:text-gray-800 transition-colors"
-              title={t('app.rounds.goToRounds', 'Go to rounds')}
-            >
-              {t('app.rounds.rounds', 'Rounds')}
-            </Link>
-          )}
-        </div>
-      )}
       <div className="flex-shrink-0 px-3 pt-2 pb-2">
         <div className="flex items-center gap-1.5">
           {onBackToWeek && (
@@ -2079,19 +2061,29 @@ export default function DayRoutePanel({
             </button>
           )}
 
-          {panelKind === 'round' && onPlacementUserChange && (placementUserId == null || placementUserId <= 0) ? (
-            <RoundEmployeePicker
-              users={placementUsers}
-              userId={placementUserId}
-              onUserChange={onPlacementUserChange}
-              className="!flex-none flex-1 !h-9 !rounded-xl"
-            />
+          {panelKind === 'round' ? (
+            <>
+              {/* Round: the name takes the row; the employee sits with the tools */}
+              <RoundNameField
+                name={dateLabel}
+                placeholder={t('app.rounds.newRound', 'New round')}
+                onChange={onRoundNameChange || (() => {})}
+              />
+              {onPlacementUserChange && (
+                <RoundEmployeePicker
+                  compact
+                  users={placementUsers}
+                  userId={placementUserId != null && placementUserId > 0 ? placementUserId : null}
+                  onUserChange={onPlacementUserChange}
+                />
+              )}
+            </>
           ) : (
             <EmployeeSwitcher
               routes={routes}
               focused={focusedRoute ?? null}
               onSelectUser={onSelectUser}
-              onShowAll={panelKind === 'round' ? undefined : (!isSoloCompany ? onClearUser : undefined)}
+              onShowAll={!isSoloCompany ? onClearUser : undefined}
             />
           )}
 

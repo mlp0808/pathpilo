@@ -124,7 +124,7 @@ export function SettingsScrollSaveBanner({
   if (!visible) return null
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 border-t border-gray-200 bg-white/95 shadow-[0_-2px_12px_rgba(0,0,0,0.05)] backdrop-blur-sm lg:left-[200px]">
+    <div className="fixed inset-x-0 bottom-above-nav md:bottom-0 z-30 border-t border-gray-200 bg-white/95 shadow-[0_-2px_12px_rgba(0,0,0,0.05)] backdrop-blur-sm md:left-16 lg:left-[200px]">
       <div className="mx-auto flex max-w-2xl items-center justify-between gap-3 px-4 py-2 sm:px-6">
         <p className={`min-w-0 truncate text-[12px] ${dirty ? 'text-gray-600' : 'text-transparent'}`}>
           {dirty ? unsavedLabel : '—'}

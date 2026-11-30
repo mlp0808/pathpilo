@@ -17,6 +17,7 @@ import {
   InvoiceSendEmailCard,
   InvoiceDueReminderCard,
 } from '../../components/settings/InvoiceEmailSettings'
+import CancellationFeeSettings from '../../components/CancellationFeeSettings'
 import {
   SettingsHeader,
   SettingsSection,
@@ -675,6 +676,8 @@ export default function InvoiceOptionsPage() {
             <InvoiceDueReminderCard />
           </div>
         </SettingsSection>
+
+        <CancellationFeeSettings />
       </div>
 
       <SettingsScrollSaveBanner

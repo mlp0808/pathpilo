@@ -37,6 +37,8 @@ app.use(cors({
 
 // Stripe webhook needs the raw Buffer before express.json() consumes the body
 app.use('/api/stripe/webhook', express.raw({ type: 'application/json' }));
+// Resend inbound email webhook is Svix-signed over the raw body.
+app.use('/api/inbound/resend', express.raw({ type: '*/*', limit: '5mb' }));
 
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true }));
@@ -247,6 +249,9 @@ app.use('/api/route-planner', routePlannerRoutes);
 app.use('/api/map', mapToolRoutes);
 app.use('/api/offers', offerRoutes);
 app.use('/api/public/offers', publicOfferRoutes);
+app.use('/api/conversations', require('./routes/conversations'));
+app.use('/api/public/conversations', require('./routes/conversations').publicRouter);
+app.use('/api/inbound', require('./routes/conversations').inboundRouter);
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/guest-route', guestRouteRoutes);
 app.use('/api/employee-leave', employeeLeaveRoutes);

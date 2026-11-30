@@ -16,6 +16,7 @@ import { formatMoney, getCountryRule } from '@/app/config/countryRules'
 import { useCompanyCountryCode } from '@/app/hooks/useCompanyCountryCode'
 import { useAppI18n } from '@/app/components/I18nProvider'
 import DashedPickerTrigger from '@/app/components/DashedPickerTrigger'
+import DurationField from '@/app/components/items/DurationField'
 import { generateGuestClientName, isGuestClientName } from '@/app/components/AddClientInlineForm'
 
 type Service = {
@@ -511,13 +512,12 @@ export default function AddStopModal({
                         className="w-16 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:ring-2 focus:ring-accent-500/20"
                       />
                       <span className="text-xs text-gray-500 tabular-nums">{companyCurrency}</span>
-                      <input
-                        type="number"
-                        value={service.customDuration}
-                        onChange={e => updateService(service.id, 'customDuration', parseInt(e.target.value) || 0)}
-                        className="w-14 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:ring-2 focus:ring-accent-500/20"
+                      <DurationField
+                        variant="chip"
+                        value={Number(service.customDuration) || 0}
+                        onChange={(m) => updateService(service.id, 'customDuration', m)}
+                        label={service.title}
                       />
-                      <span className="text-xs text-gray-500">{t('app.createJob.minutesUnit', 'min')}</span>
                       <button
                         type="button"
                         onClick={() => removeService(service.id)}

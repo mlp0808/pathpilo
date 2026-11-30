@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useRouter, useParams } from 'next/navigation'
-import { XMarkIcon, UserIcon, CalendarIcon, ClockIcon, CheckIcon, EllipsisVerticalIcon, EnvelopeIcon, PhoneIcon, MapPinIcon, DocumentTextIcon, ChevronDownIcon, LockClosedIcon, PencilIcon, ArrowRightIcon, SparklesIcon, ChatBubbleLeftRightIcon, PlusIcon, TrashIcon } from '@heroicons/react/24/outline'
+import { XMarkIcon, UserIcon, CalendarIcon, ClockIcon, CheckIcon, EllipsisHorizontalIcon, EnvelopeIcon, PhoneIcon, MapPinIcon, LockClosedIcon, PencilIcon, ArrowRightIcon, ArrowPathIcon, ChatBubbleLeftRightIcon, PlusIcon, TrashIcon, MagnifyingGlassIcon } from '@heroicons/react/24/outline'
 import {
   automationChannelFromKey,
   formatAutomationEta,
@@ -13,6 +13,7 @@ import { useCompanyCountryCode } from '../hooks/useCompanyCountryCode'
 import ConfirmModal from './ConfirmModal'
 import PendingBookingBanner from './pipeline/PendingBookingBanner'
 import TimePicker from './TimePicker'
+import DurationField from './items/DurationField'
 import AddressAutocomplete from './AddressAutocomplete'
 import { getEmailTemplate } from '../utils/emailTemplates'
 import { useAppI18n } from './I18nProvider'
@@ -108,14 +109,14 @@ function NoteInput({ jobId, onNoteAdded, onCancel }: NoteInputProps) {
         }}
         rows={3}
         autoFocus
-        className="w-full px-3 py-2.5 text-sm rounded-lg border border-dashed border-slate-400 bg-[#E8EDEA] text-primary-600 placeholder:text-slate-500 focus:outline-none focus:ring-1 focus:ring-slate-400 resize-none"
+        className="w-full resize-none rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-base text-gray-900 placeholder:text-gray-400 focus:border-gray-400 focus:outline-none sm:text-sm"
       />
       <div className="flex justify-end items-center gap-3">
         {onCancel && (
           <button
             type="button"
             onClick={onCancel}
-            className="text-xs font-medium text-slate-600 hover:text-primary-600"
+            className="h-8 rounded-md px-2.5 text-xs font-semibold text-gray-600 hover:bg-gray-100"
           >
             {t('app.common.cancel')}
           </button>
@@ -123,7 +124,7 @@ function NoteInput({ jobId, onNoteAdded, onCancel }: NoteInputProps) {
         <button
           type="submit"
           disabled={isSubmitting || !noteContent.trim()}
-          className="text-xs font-semibold text-primary-700 hover:text-primary-900 disabled:opacity-40"
+          className="h-8 rounded-md bg-[#193434] px-3 text-xs font-semibold text-white hover:bg-[#244444] disabled:opacity-40"
         >
           {isSubmitting ? t('app.jobView.savingNote') : t('app.jobView.saveNote')}
         </button>
@@ -133,10 +134,9 @@ function NoteInput({ jobId, onNoteAdded, onCancel }: NoteInputProps) {
   )
 }
 
-const jobNoteCardBase =
-  'rounded-lg border border-dashed text-sm text-primary-700 leading-relaxed'
-const jobNoteCardEmpty = 'border-slate-500/75 bg-[#E8EDEA]'
-const jobNoteCardFilled = 'border-slate-500/90 bg-white'
+const jobNoteCardBase = 'rounded-lg text-sm leading-relaxed text-gray-800'
+const jobNoteCardEmpty = 'border border-dashed border-gray-300 bg-white'
+const jobNoteCardFilled = 'bg-amber-50/70 ring-1 ring-inset ring-amber-200/80'
 
 function resizeJobNoteTextarea(el: HTMLTextAreaElement | null) {
   if (!el) return
@@ -259,9 +259,9 @@ function JobNoteCard({ jobId, jobNoteText, canEdit, onSaveJobNote, autoStartEdit
         <button
           type="button"
           onClick={startEditing}
-          className={`${jobNoteCardClass(false)} w-full text-left px-3 py-2.5 min-h-[3rem] cursor-text hover:bg-[#DFE6E2] transition-colors`}
+          className={`${jobNoteCardClass(false)} w-full text-left px-3 py-2.5 min-h-[3rem] cursor-text hover:border-gray-400 transition-colors`}
         >
-          <span className="text-slate-500">{t('app.jobView.jobDescriptionPlaceholder')}</span>
+          <span className="text-gray-400">{t('app.jobView.jobDescriptionPlaceholder')}</span>
         </button>
       )
     }
@@ -269,7 +269,7 @@ function JobNoteCard({ jobId, jobNoteText, canEdit, onSaveJobNote, autoStartEdit
       <button
         type="button"
         onClick={startEditing}
-        className={`${jobNoteCardClass(true)} w-full text-left px-3 py-2.5 min-h-[3rem] cursor-text hover:bg-slate-50/80 transition-colors whitespace-pre-wrap`}
+        className={`${jobNoteCardClass(true)} w-full text-left px-3 py-2.5 min-h-[3rem] cursor-text hover:bg-amber-50 transition-colors whitespace-pre-wrap`}
       >
         {savedText}
       </button>
@@ -296,7 +296,7 @@ function JobNoteCard({ jobId, jobNoteText, canEdit, onSaveJobNote, autoStartEdit
         }}
         placeholder={t('app.jobView.jobDescriptionPlaceholder')}
         rows={3}
-        className="w-full bg-transparent text-primary-700 placeholder:text-slate-500/90 focus:outline-none resize-none text-sm leading-relaxed min-h-[4.5rem] max-h-[12.5rem]"
+        className="w-full bg-transparent text-base text-gray-800 placeholder:text-gray-400 focus:outline-none resize-none sm:text-sm leading-relaxed min-h-[4.5rem] max-h-[12.5rem]"
       />
       <div className="flex justify-end items-center gap-3 mt-1.5">
         <button
@@ -304,7 +304,7 @@ function JobNoteCard({ jobId, jobNoteText, canEdit, onSaveJobNote, autoStartEdit
           onMouseDown={(e) => e.preventDefault()}
           onClick={cancelEditing}
           disabled={saving}
-          className="text-xs font-medium text-slate-600 hover:text-primary-600 disabled:opacity-40"
+          className="h-8 rounded-md px-2.5 text-xs font-semibold text-gray-600 hover:bg-gray-100 disabled:opacity-40"
         >
           {t('app.common.cancel')}
         </button>
@@ -313,7 +313,7 @@ function JobNoteCard({ jobId, jobNoteText, canEdit, onSaveJobNote, autoStartEdit
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => void saveDraft()}
           disabled={saving}
-          className="text-xs font-semibold text-primary-700 hover:text-primary-900 disabled:opacity-40"
+          className="h-8 rounded-md bg-[#193434] px-3 text-xs font-semibold text-white hover:bg-[#244444] disabled:opacity-40"
         >
           {saving ? t('app.jobView.savingNote') : t('app.jobView.saveNote')}
         </button>
@@ -339,7 +339,7 @@ interface JobViewSlideoutProps {
   onRemoveFromRound?: () => void
 }
 
-function visitJobSourceLabel(src: any, t: (key: string, fallback?: string) => string): string {
+function visitJobSourceLabel(src: any, t: (key: any, fallback?: string) => string): string {
   const roundId = src?.round_template_id != null ? Number(src.round_template_id) : null
   if (src?.round_template_name) return String(src.round_template_name)
   if (roundId != null) {
@@ -427,9 +427,9 @@ function AutomationBadgePopover({
   const isSms = channel === 'sms'
 
   return (
-    <div className="relative" onMouseEnter={handleEnter} onMouseLeave={scheduleClose}>
+    <div className="relative" onMouseEnter={handleEnter} onMouseLeave={scheduleClose} onClick={() => setOpen((v) => !v)}>
       <span
-        className={`inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-medium cursor-default select-none ${
+        className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-xs font-medium cursor-pointer select-none ${
           isSms
             ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
             : 'border-violet-200 bg-violet-50 text-violet-800'
@@ -445,7 +445,7 @@ function AutomationBadgePopover({
       </span>
       {open && (
         <div
-          className="absolute bottom-full right-0 mb-1 z-50 w-64 rounded-lg border border-gray-200 bg-white shadow-lg p-3 text-left"
+          className="absolute bottom-full left-0 mb-1 z-50 w-64 rounded-lg border border-gray-200 bg-white shadow-lg p-3 text-left"
           onMouseEnter={handleEnter}
           onMouseLeave={scheduleClose}
         >
@@ -670,7 +670,7 @@ ${userName}`
 }
 
 export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, deferAssigneeToParent, onAssigneeChange, visitSiblings, onOpenSibling, onRemoveFromRound }: JobViewSlideoutProps) {
-  const { t } = useAppI18n()
+  const { t, locale } = useAppI18n()
   const router = useRouter()
   const params = useParams()
   const companySlugFromRoute = (params as any)?.company as string | undefined
@@ -1053,11 +1053,12 @@ export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, de
     const jobId = await ensureRealJobId()
     if (jobId == null) return
 
-    const confirmed = confirm(
-      'Delete this job? It will be removed from the schedule and route planning.',
-    )
-    if (!confirmed) return
+    setShowDeleteModal(true)
+  }
 
+  const confirmDeleteJob = async () => {
+    const jobId = parseJobId((jobDetails || job)?.id)
+    if (jobId == null) return
     try {
       setIsDeleting(true)
       const token = localStorage.getItem('token')
@@ -1073,6 +1074,7 @@ export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, de
         throw new Error(errorData.error || 'Failed to delete job')
       }
 
+      setShowDeleteModal(false)
       onRemoveFromRound?.()
       onJobUpdated?.()
       onClose()
@@ -1587,48 +1589,6 @@ export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, de
     }
     if (primaryAction.kind === 'view_invoice') {
       openInvoiceForJob()
-    }
-  }
-
-  const handleConfirmDelete = async ({ notify, message, subject }: { notify: boolean, message: string, subject: string }) => {
-    const jobId = await ensureRealJobId()
-    if (!jobId) return
-    setIsDeleting(true)
-    try {
-      const token = localStorage.getItem('token')
-
-      // Mark job as cancelled instead of deleting
-      const response = await fetch(apiUrl(`/jobs/${jobId}/status`), {
-        method: 'PUT',
-        headers: {
-          'Authorization': `Bearer ${token}`,
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          status: 'cancelled',
-          notify_customer: notify,
-          notification_subject: notify ? subject : undefined,
-          notification_message: notify ? message : undefined
-        })
-      })
-
-      const data = await response.json().catch(() => ({}))
-      if (!response.ok) {
-        throw new Error(data.error || 'Failed to cancel job')
-      }
-
-      setShowDeleteModal(false)
-      // Notify parent so the calendar/list can refresh (cancelled job disappears)
-      if (onJobUpdated) {
-        onJobUpdated()
-      }
-      // Close the slideout
-      onClose()
-    } catch (error) {
-      console.error('Failed to cancel job:', error)
-      alert('Failed to cancel job')
-    } finally {
-      setIsDeleting(false)
     }
   }
 
@@ -2380,7 +2340,7 @@ export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, de
 
     let cancelled = false
     const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null
-    const headers = token ? { Authorization: `Bearer ${token}` } : {}
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {}
 
     ;(async () => {
       try {
@@ -2628,1214 +2588,1204 @@ export default function JobViewSlideout({ isOpen, onClose, job, onJobUpdated, de
 
   if (!isOpen) return null
 
+  const cj: any = jobDetails || job
+  const dateLocale = locale === 'da' ? 'da-DK' : 'en-GB'
+  const realJobId = parseJobId(currentJob?.id)
+  const clientName =
+    [cj?.first_name || cj?.name, cj?.last_name].filter(Boolean).join(' ') || t('app.jobView.unknownClient')
+  const clientPhone: string = cj?.client_phone || cj?.phone || cj?.client?.phone || clientContact?.phone || ''
+  const clientEmail: string = cj?.client_email || cj?.email || cj?.client?.email || clientContact?.email || ''
+  const hasAddress = !!cj && !!(cj.address || cj.personal_address || cj.zip_code || cj.city || cj.personal_city)
+  const addressText = hasAddress ? formatAddress(cj) : ''
+  const mapsHref =
+    cj?.lat != null && cj?.lng != null
+      ? `https://www.google.com/maps/dir/?api=1&destination=${cj.lat},${cj.lng}`
+      : hasAddress
+        ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(addressText.replace(' • ', ', '))}`
+        : null
+  const agreedTime = formatTimeRange(cj?.scheduled_time_from, cj?.scheduled_time_to)
+  const isCancelledJob = String(cj?.status || '') === 'cancelled'
+  const assigneeName = (() => {
+    const first = cj?.assigned_user_first_name
+    const last = cj?.assigned_user_last_name
+    if (first || last) return `${first || ''} ${last || ''}`.trim()
+    const aid = cj?.assigned_user_id
+    if (aid && users.length > 0) {
+      const u = users.find((x: any) => Number(x.id) === Number(aid))
+      if (u) return `${u.first_name || ''} ${u.last_name || ''}`.trim()
+    }
+    return ''
+  })()
+  const initials = (name: string) =>
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0]?.toUpperCase())
+      .join('')
+  const scheduledDay = cj?.scheduled_date ? String(cj.scheduled_date).slice(0, 10) : ''
+  const relativeDay = (d: string) => {
+    const a = new Date(`${d}T00:00:00`)
+    const today = new Date()
+    today.setHours(0, 0, 0, 0)
+    const diff = Math.round((a.getTime() - today.getTime()) / 86400000)
+    if (diff === 0) return t('app.jobView.today', 'Today')
+    if (diff === 1) return t('app.jobView.tomorrow', 'Tomorrow')
+    if (diff === -1) return t('app.jobView.yesterday', 'Yesterday')
+    if (diff > 1) return t('app.jobView.inDays', 'In {n} days').replace('{n}', String(diff))
+    return t('app.jobView.daysAgo', '{n} days ago').replace('{n}', String(-diff))
+  }
+  const formatLogWhen = (s: string) => {
+    const d = new Date(s)
+    const time = d.toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit', hour12: false })
+    if (d.toDateString() === new Date().toDateString()) return time
+    return `${d.toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })} · ${time}`
+  }
+  const quickAction = (
+    href: string | null,
+    Icon: React.ComponentType<{ className?: string }>,
+    label: string,
+    external = false,
+  ) =>
+    href ? (
+      <a
+        href={href}
+        target={external ? '_blank' : undefined}
+        rel={external ? 'noopener noreferrer' : undefined}
+        className="flex flex-col items-center gap-1 rounded-lg bg-gray-50 py-2.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-200/70 transition-colors hover:bg-gray-100 active:bg-gray-200/70"
+      >
+        <Icon className="h-5 w-5 text-gray-600" />
+        {label}
+      </a>
+    ) : (
+      <span
+        aria-disabled
+        className="flex flex-col items-center gap-1 rounded-lg bg-gray-50 py-2.5 text-xs font-medium text-gray-400 ring-1 ring-inset ring-gray-200/50"
+      >
+        <Icon className="h-5 w-5 text-gray-300" />
+        {label}
+      </span>
+    )
+  const contactField = (field: 'email' | 'phone', value: string, Icon: React.ComponentType<{ className?: string }>) =>
+    editingClientField === field ? (
+      <input
+        autoFocus
+        type={field === 'email' ? 'email' : 'tel'}
+        value={clientFieldDraft}
+        onChange={(e) => setClientFieldDraft(e.target.value)}
+        onBlur={saveClientField}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault()
+            void saveClientField()
+          }
+          if (e.key === 'Escape') cancelEditClientField()
+        }}
+        disabled={clientFieldSaving}
+        placeholder={
+          field === 'email'
+            ? t('app.jobView.emailPlaceholder', 'email@example.com')
+            : t('app.jobView.phonePlaceholder', '+45 12 34 56 78')
+        }
+        className="h-8 min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2 text-base text-gray-900 focus:border-gray-500 focus:outline-none sm:text-sm"
+      />
+    ) : (
+      <button
+        type="button"
+        onClick={() => startEditClientField(field)}
+        className="inline-flex min-w-0 items-center gap-1.5 rounded-md py-0.5 text-left text-sm text-gray-600 hover:text-gray-900"
+        title={field === 'email' ? t('app.jobView.editEmailTitle', 'Click to edit email') : t('app.jobView.editPhoneTitle', 'Click to edit phone')}
+      >
+        <Icon className="h-4 w-4 flex-shrink-0 text-gray-400" />
+        {value ? (
+          <span className="truncate">{value}</span>
+        ) : (
+          <span className="text-gray-400">
+            {field === 'email' ? t('app.jobView.addEmail', 'Add email') : t('app.jobView.addPhone', 'Add phone')}
+          </span>
+        )}
+      </button>
+    )
+  const pickAssignee = async (newAssigneeId: number) => {
+    setPendingAssignee(newAssigneeId)
+    if (!cj) return
+    const oldEmployeeName =
+      cj.assigned_user_first_name && cj.assigned_user_last_name
+        ? `${cj.assigned_user_first_name} ${cj.assigned_user_last_name}`
+        : 'our team member'
+    const sel = users.find((u) => u.id === newAssigneeId)
+    const newEmployeeName = sel ? `${sel.first_name} ${sel.last_name}` : 'another team member'
+    let userName = 'Our team'
+    try {
+      const u = JSON.parse(localStorage.getItem('user') || '{}')
+      if (u.first_name && u.last_name) userName = `${u.first_name} ${u.last_name}`
+      else if (u.firstName && u.lastName) userName = `${u.firstName} ${u.lastName}`
+    } catch {}
+    const template = await getEmailTemplate('change_employee', {
+      clientName: `${clientFirstNameFromJob(cj)} ${clientLastNameFromJob(cj)}`.trim() || 'Customer',
+      clientFirstName: clientFirstNameFromJob(cj),
+      clientLastName: clientLastNameFromJob(cj),
+      employeeName: newEmployeeName,
+      employeeOldName: oldEmployeeName,
+      employeeNewName: newEmployeeName,
+      userName,
+      companyName: cj.company_name || '',
+    })
+    setAssigneeTemplate(template)
+  }
+  const menuItem =
+    'flex w-full items-center gap-3 rounded-md px-3 py-3 text-left text-[15px] text-gray-800 hover:bg-gray-50 disabled:opacity-40 sm:py-2 sm:text-sm'
+
   return (
     <>
-      {/* Backdrop */}
-      <div className="fixed inset-0 bg-black bg-opacity-50 z-40" onClick={onClose} />
-      
-      {/* Slideout — slides in from right */}
-      <div className={`fixed right-0 top-0 h-full w-full max-w-full sm:max-w-[min(540px,80vw)] lg:max-w-[min(540px,65vw)] bg-page shadow-xl z-50 flex flex-col overflow-hidden transition-transform duration-300 ease-out ${slideEntered ? 'translate-x-0' : 'translate-x-full'}`}>
-        {/* Content — scrollable: Header, Schedule & Location, Tasks, Notes, Activity Log */}
-        <div className="flex-1 overflow-y-auto">
-          {/* Header — dark #193434: client name + Person, email, phone (now scrollable) */}
-          <div className="bg-primary-500 px-5 pt-5 pb-3">
-          {isProjectedJob && (
-            <div className="mb-3 rounded-lg border border-accent-300/60 bg-accent-500/15 px-3 py-2.5 text-xs text-white/90 flex items-start gap-2">
-              <SparklesIcon className="w-4 h-4 mt-0.5 flex-shrink-0 text-accent-200" />
-              <div className="flex-1">
-                <strong className="font-semibold text-white">{t('app.jobView.fromSubscription', 'From a subscription')}</strong>
-                <span className="block text-white/80 leading-snug mt-0.5">
-                  {t(
-                    'app.jobView.fromSubscriptionDesc',
-                    'This visit is auto-created by a subscription. Editing it here will detach this one visit so future visits stay on schedule.',
-                  )}
-                </span>
-                {typeof currentJob?.client_id === 'number' && (
+      <div
+        className={`fixed inset-0 z-40 bg-black/40 transition-opacity duration-300 ${slideEntered ? 'opacity-100' : 'opacity-0'}`}
+        onClick={onClose}
+      />
+
+      <div
+        className={`fixed right-0 top-0 z-50 flex h-full w-full flex-col overflow-hidden bg-white shadow-2xl transition-transform duration-300 ease-out sm:max-w-[min(520px,85vw)] ${
+          slideEntered ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        <div className="flex items-center gap-2 border-b border-gray-100 px-3 pb-2 pt-[calc(0.5rem+var(--app-safe-top))] sm:px-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            aria-label={t('app.jobView.close')}
+          >
+            <XMarkIcon className="h-5 w-5" />
+          </button>
+          <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+            {statusMeta && (
+              <span className={`inline-flex flex-shrink-0 items-center rounded-md px-2 py-0.5 text-xs font-semibold ${statusMeta.className}`}>
+                {t(`app.jobView.status.${statusMeta.key}` as any, statusMeta.label)}
+              </span>
+            )}
+            {isCancelledJob && (
+              <span className="inline-flex flex-shrink-0 items-center rounded-md bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                {(() => {
+                  const fee = Number(cj?.cancellation_fee_amount ?? cj?.estimated_price ?? cj?.total_price ?? 0) || 0
+                  return fee > 0
+                    ? t('app.jobView.feeAmount', 'Fee {amount}').replace('{amount}', formatPrice(fee))
+                    : t('app.jobView.noCancellationFee', 'No fee')
+                })()}
+              </span>
+            )}
+            {isProjectedJob && (
+              <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                <ArrowPathIcon className="h-3 w-3" />
+                {t('app.jobView.subscriptionChip', 'Subscription')}
+              </span>
+            )}
+            {isLocked && (
+              <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+                <LockClosedIcon className="h-3 w-3" />
+                {t('app.jobView.invoicedChip', 'Invoiced')}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowOptionsMenu(!showOptionsMenu)}
+            className="options-menu flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-900"
+            title={t('app.jobView.options', 'Options')}
+            aria-label={t('app.jobView.options', 'Options')}
+          >
+            <EllipsisHorizontalIcon className="h-5 w-5" />
+          </button>
+        </div>
+
+        {showOptionsMenu && (
+          <>
+            <div
+              className="absolute inset-0 z-[55] bg-black/30 animate-backdrop-in sm:bg-transparent"
+              onClick={() => setShowOptionsMenu(false)}
+              aria-hidden
+            />
+            <div className="options-menu absolute inset-x-0 bottom-0 z-[56] rounded-t-xl bg-white p-2 pb-[calc(0.5rem+var(--app-safe-bottom))] shadow-xl animate-sheet-in-bottom sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-[calc(3.25rem+var(--app-safe-top))] sm:w-60 sm:rounded-lg sm:border sm:border-gray-200 sm:p-1 sm:animate-pop">
+              <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-gray-200 sm:hidden" />
+              {!isLocked && !isCancelledJob && (
+                <>
                   <button
                     type="button"
+                    className={menuItem}
                     onClick={() => {
-                      const cid = currentJob.client_id
-                      router.push(`/clients/${cid}?tab=subscriptions`)
+                      setShowOptionsMenu(false)
+                      requestDetachOrRun(() => toggleCompletion())
                     }}
-                    className="mt-1 inline-flex items-center gap-1 text-accent-100 hover:text-white underline font-semibold"
                   >
-                    {t('app.jobView.openSubscription', 'Open subscription')}
-                    <ArrowRightIcon className="w-3 h-3" />
+                    <CheckIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                    {isCompleted ? t('app.jobView.markScheduled', 'Mark as scheduled') : t('app.jobView.markCompleted', 'Mark as completed')}
                   </button>
-                )}
-              </div>
-            </div>
-          )}
-          {/* Row 1: Person/Company | forward action + options + close */}
-          <div className="flex items-center justify-between gap-3 mb-3">
-            <span className="text-sm font-medium" style={{ color: '#BFD1C5' }}>
-              {(jobDetails || job)?.is_company ? 'Company' : 'Person'}
-            </span>
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {primaryAction ? (
-                <button
-                  type="button"
-                  onClick={runPrimaryAction}
-                  disabled={primaryActionBusy}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-sm font-semibold text-primary-700 shadow-sm transition hover:bg-white/90 disabled:opacity-60"
-                >
-                  {primaryActionBusy && primaryAction.kind === 'complete'
-                    ? t('app.jobView.action.completing', 'Completing…')
-                    : primaryAction.label}
-                  {!primaryActionBusy && <ArrowRightIcon className="h-3.5 w-3.5" />}
-                </button>
-              ) : statusMeta ? (
-                <span className={`inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold ${statusMeta.className}`}>
-                  {statusMeta.label}
-                </span>
-              ) : null}
-              {String((jobDetails || job)?.status || '') === 'cancelled' && (
-                <span className="inline-flex items-center rounded-md px-2.5 py-1 text-xs font-semibold bg-amber-50 text-amber-800">
-                  {(() => {
-                    const fee = Number(
-                      (jobDetails || job)?.cancellation_fee_amount ??
-                      (jobDetails || job)?.estimated_price ??
-                      (jobDetails || job)?.total_price ??
-                      0,
-                    ) || 0
-                    return fee > 0
-                      ? `Fee ${formatPrice(fee)}`
-                      : t('app.jobView.noCancellationFee', 'No fee')
-                  })()}
-                </span>
+                  <button
+                    type="button"
+                    className={menuItem}
+                    onClick={() => {
+                      setShowOptionsMenu(false)
+                      if (scheduledDay) requestDetachOrRun(() => handleDateChange(scheduledDay))
+                    }}
+                  >
+                    <CalendarIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                    {t('app.jobView.moveDate', 'Move to another day')}
+                  </button>
+                  <button
+                    type="button"
+                    className={menuItem}
+                    onClick={() => {
+                      setShowOptionsMenu(false)
+                      requestDetachOrRun(openTimeModal)
+                    }}
+                  >
+                    <ClockIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                    {t('app.jobView.setAgreedTime', 'Set agreed time')}
+                  </button>
+                  <button
+                    type="button"
+                    className={menuItem}
+                    onClick={() => {
+                      setShowOptionsMenu(false)
+                      requestDetachOrRun(openAssigneeModal)
+                    }}
+                  >
+                    <UserIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                    {t('app.jobView.changeAssignee', 'Change team member')}
+                  </button>
+                  <div className="my-1 border-t border-gray-100" />
+                </>
               )}
-              <div className="relative options-menu">
+              {onRemoveFromRound && (
                 <button
                   type="button"
-                  onClick={() => setShowOptionsMenu(!showOptionsMenu)}
-                  className="flex h-8 w-8 items-center justify-center rounded-md text-[#BFD1C5] transition-colors hover:bg-white/10 hover:text-white"
-                  title={t('app.jobView.options', 'Options')}
-                  aria-label={t('app.jobView.options', 'Options')}
+                  className={menuItem}
+                  onClick={() => {
+                    setShowOptionsMenu(false)
+                    if (confirm(t('app.jobView.removeFromRoundConfirm', 'Remove this stop from the round?'))) onRemoveFromRound()
+                  }}
                 >
-                  <EllipsisVerticalIcon className="h-5 w-5" />
+                  <ArrowRightIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                  {t('app.jobView.removeFromRound', 'Remove from round')}
                 </button>
-                {showOptionsMenu && (
-                  <>
-                    <div className="fixed inset-0 z-10" onClick={() => setShowOptionsMenu(false)} aria-hidden />
-                    <div className="absolute right-0 top-full mt-1 w-52 bg-white rounded-lg shadow-lg border border-gray-200 py-1 z-20">
-                      {!isLocked && (
-                        <>
-                          <button
-                            onClick={() => {
-                              setShowOptionsMenu(false)
-                              requestDetachOrRun(() => toggleCompletion())
-                            }}
-                            className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100"
-                          >
-                            {isCompleted
-                              ? t('app.jobView.markScheduled', 'Mark as scheduled')
-                              : t('app.jobView.markCompleted', 'Mark as completed')}
-                          </button>
-                          <div className="my-1 border-t border-gray-100" />
-                        </>
-                      )}
-                      <button
-                        onClick={() => {
-                          setShowOptionsMenu(false)
-                          if (!isLocked) requestDetachOrRun(() => handleCancelJob())
-                        }}
-                        disabled={isDeleting || isLocked}
-                        className="w-full text-left px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 disabled:opacity-50"
-                      >
-                        {t('app.jobView.cancelJob', 'Cancel job')}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowOptionsMenu(false)
-                          if (!isLocked) requestDetachOrRun(() => handleDeleteJob())
-                        }}
-                        disabled={isDeleting || isLocked}
-                        className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
-                      >
-                        {t('app.jobView.deleteKeepCalendar', 'Delete (keep on calendar)')}
-                      </button>
-                    </div>
-                  </>
-                )}
-              </div>
+              )}
               <button
                 type="button"
-                onClick={onClose}
-                className="flex h-8 w-8 items-center justify-center rounded-md text-[#BFD1C5] transition-colors hover:bg-white/10 hover:text-white"
-                aria-label={t('app.jobView.close')}
+                className={menuItem}
+                disabled={isDeleting || isLocked || isCancelledJob}
+                onClick={() => {
+                  setShowOptionsMenu(false)
+                  if (!isLocked) requestDetachOrRun(() => handleCancelJob())
+                }}
               >
-                <XMarkIcon className="h-5 w-5" />
+                <XMarkIcon className="h-5 w-5 text-gray-400 sm:h-4 sm:w-4" />
+                {t('app.jobView.cancelJob', 'Cancel job')}
+              </button>
+              <button
+                type="button"
+                className={`${menuItem} text-red-600 hover:bg-red-50`}
+                disabled={isDeleting || isLocked}
+                onClick={() => {
+                  setShowOptionsMenu(false)
+                  if (!isLocked) requestDetachOrRun(() => handleDeleteJob())
+                }}
+              >
+                <TrashIcon className="h-5 w-5 text-red-400 sm:h-4 sm:w-4" />
+                {t('app.jobView.deleteKeepCalendar', 'Delete (keep on calendar)')}
               </button>
             </div>
-          </div>
-          {onRemoveFromRound && (
-            <button
-              type="button"
-              onClick={() => {
-                const ok = confirm(t('app.jobView.removeFromRoundConfirm', 'Remove this stop from the round?'))
-                if (!ok) return
-                onRemoveFromRound()
-              }}
-              className="mt-3 w-full rounded-lg border border-white/30 bg-white/10 px-3 py-2 text-sm font-semibold text-white hover:bg-white/20"
-            >
-              {t('app.jobView.removeFromRound', 'Remove from round')}
-            </button>
-          )}
+          </>
+        )}
 
-          {/* Lock banner when job is on an invoice */}
-          {isLocked && (
-            <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2">
-              <LockClosedIcon className="w-4 h-4 text-amber-700 mt-0.5 flex-shrink-0" />
-              <div className="text-xs">
-                <div className="font-semibold text-amber-800">{t('app.jobView.lockedTitle')}</div>
-                <div className="text-amber-700">
-                  {t('app.jobView.lockedDesc')}
-                  {invoiceSummary && (
-                    <>
-                      {' '}
-                      {t('app.jobView.viewOn')}{' '}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const slug = companySlugFromRoute || ''
-                          const isDraft =
-                            String(invoiceSummary?.status || 'draft').toLowerCase() === 'draft'
-                          if (isDraft) {
-                            if (slug) router.push(`/${slug}/invoices/new?draft=${invoiceSummary.id}`)
-                            else router.push(`/invoices/new?draft=${invoiceSummary.id}`)
-                          } else if (slug) {
-                            router.push(`/${slug}/invoices/${invoiceSummary.id}`)
-                          } else {
-                            router.push(`/invoices/${invoiceSummary.id}`)
-                          }
-                        }}
-                        className="underline font-semibold"
-                      >
-                        {t('app.jobView.invoicePrefix')} {invoiceSummary.invoice_number || `#${invoiceSummary.id}`}
-                      </button>
-                      .
-                    </>
-                  )}
-                </div>
-              </div>
+        <div className="flex-1 overflow-y-auto overscroll-contain">
+          {loading && !cj ? (
+            <div className="flex h-40 items-center justify-center">
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
             </div>
-          )}
-          {/* Client name — large, bold, white */}
-          <button onClick={() => { const id = (jobDetails || job)?.client_id; if (id) router.push(`/clients/${id}`) }} className="text-2xl font-bold text-white hover:opacity-90 transition-opacity text-left block w-full">
-            {[(jobDetails || job)?.first_name || (jobDetails || job)?.name, (jobDetails || job)?.last_name].filter(Boolean).join(' ') || t('app.jobView.unknownClient')}
-          </button>
-          {/* Email — inline edit. Saves to the client record (shared across
-              every job for this client). */}
-          <div className="flex items-center gap-2 mt-2">
-            <EnvelopeIcon className="w-4 h-4 flex-shrink-0" style={{ color: '#BFD1C5' }} />
-            {editingClientField === 'email' ? (
-              <input
-                autoFocus
-                type="email"
-                value={clientFieldDraft}
-                onChange={(e) => setClientFieldDraft(e.target.value)}
-                onBlur={saveClientField}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    void saveClientField()
-                  }
-                  if (e.key === 'Escape') cancelEditClientField()
+          ) : cj ? (
+            <div className="px-4 pb-8 pt-4 sm:px-5">
+              <button
+                type="button"
+                onClick={() => {
+                  if (cj?.client_id) router.push(companySlugFromRoute ? `/${companySlugFromRoute}/clients/${cj.client_id}` : `/clients/${cj.client_id}`)
                 }}
-                disabled={clientFieldSaving}
-                placeholder={t('app.jobView.emailPlaceholder', 'email@example.com')}
-                className="flex-1 bg-white/15 placeholder-white/50 text-sm text-white border border-white/30 rounded px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-accent-300"
-              />
-            ) : (
-              (() => {
-                const value = (jobDetails || job)?.client_email || (jobDetails || job)?.email || (jobDetails || job)?.client?.email || clientContact?.email
-                return value ? (
-                  <button
-                    type="button"
-                    onClick={() => startEditClientField('email')}
-                    className="text-sm text-white hover:underline text-left"
-                    title={t('app.jobView.editEmailTitle', 'Click to edit email')}
-                  >
-                    {value}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => startEditClientField('email')}
-                    className="text-xs text-white/90 hover:text-white hover:underline"
-                  >
-                    {t('app.jobView.add')}
-                  </button>
-                )
-              })()
-            )}
-          </div>
-          {/* Phone — inline edit, same pattern as email. */}
-          <div className="flex items-center gap-2 mt-1">
-            <PhoneIcon className="w-4 h-4 flex-shrink-0" style={{ color: '#BFD1C5' }} />
-            {editingClientField === 'phone' ? (
-              <input
-                autoFocus
-                type="tel"
-                value={clientFieldDraft}
-                onChange={(e) => setClientFieldDraft(e.target.value)}
-                onBlur={saveClientField}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault()
-                    void saveClientField()
-                  }
-                  if (e.key === 'Escape') cancelEditClientField()
-                }}
-                disabled={clientFieldSaving}
-                placeholder={t('app.jobView.phonePlaceholder', '+45 12 34 56 78')}
-                className="flex-1 bg-white/15 placeholder-white/50 text-sm text-white border border-white/30 rounded px-2 py-0.5 focus:outline-none focus:ring-2 focus:ring-accent-300"
-              />
-            ) : (
-              (() => {
-                const value = (jobDetails || job)?.client_phone || (jobDetails || job)?.phone || (jobDetails || job)?.client?.phone || clientContact?.phone
-                return value ? (
-                  <button
-                    type="button"
-                    onClick={() => startEditClientField('phone')}
-                    className="text-sm text-white hover:underline text-left"
-                    title={t('app.jobView.editPhoneTitle', 'Click to edit phone')}
-                  >
-                    {value}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => startEditClientField('phone')}
-                    className="text-xs text-white/90 hover:text-white hover:underline"
-                  >
-                    {t('app.jobView.add')}
-                  </button>
-                )
-              })()
-            )}
-          </div>
-          </div>
+                className="group block max-w-full text-left"
+              >
+                <h2 className="truncate text-xl font-semibold tracking-tight text-gray-900 group-hover:underline">{clientName}</h2>
+              </button>
 
-          {/* Content sections — off-white #F6F9F7: Schedule & Location, Tasks, Notes, Activity Log */}
-          <div className="px-5 pt-3 pb-5 space-y-3">
-          {loading ? (
-            <div className="flex items-center justify-center h-32">
-              <div className="animate-spin rounded-full h-6 w-6 border-2 border-accent-500 border-t-transparent"></div>
-            </div>
-          ) : jobDetails || job ? (
-            <>
-              {(jobDetails || job)?.booking_status === 'pending' && (jobDetails || job)?.offer_id && !bookingConfirmed && (
-                <PendingBookingBanner
-                  offerId={Number((jobDetails || job).offer_id)}
-                  onConfirmed={() => {
-                    setBookingConfirmed(true)
-                    onJobUpdated?.({ jobId: (jobDetails || job)?.id })
-                  }}
-                />
-              )}
-              {/* Schedule & Location */}
-              <div>
-                <h3 className="text-base font-semibold text-primary-500 mb-4">{t('app.jobView.scheduleLocation')}</h3>
-                <div className="space-y-3">
-                  {/* Address row — display or inline edit */}
-                  {editingAddress ? (
-                    <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-3">
-                      <AddressAutocomplete
-                        address={addrDraft.address}
-                        zip_code={addrDraft.zip_code}
-                        city={addrDraft.city}
-                        lat={addrDraft.lat}
-                        lng={addrDraft.lng}
-                        onChange={(d) => setAddrDraft(d)}
-                        placeholder={t('app.jobView.searchAddress')}
-                      />
-                      {!addrDraft.lat && addrDraft.address.length > 0 && (
-                        <p className="text-xs text-amber-600 flex items-center gap-1">
-                          <span>⚠</span> {t('app.jobView.selectAddressHint')}
-                        </p>
-                      )}
-                      <div className="flex gap-2 pt-1">
-                        <button
-                          onClick={handleSaveAddress}
-                          disabled={addrSaving || !addrDraft.lat || !addrDraft.lng}
-                          className="flex-1 py-2 px-3 bg-accent-500 text-white text-xs font-semibold rounded-lg hover:bg-accent-600 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-                        >
-                          {addrSaving ? t('app.common.saving') : t('app.jobView.saveAddress')}
-                        </button>
-                        <button
-                          onClick={() => setEditingAddress(false)}
-                          className="py-2 px-3 text-xs text-gray-500 hover:text-gray-700 rounded-lg border border-gray-200 hover:border-gray-300 transition-colors"
-                        >
-                          {t('app.common.cancel')}
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="flex items-start gap-2 group">
-                      <MapPinIcon className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
-                      <span className="text-sm text-primary-500 flex-1">
-                        {formatAddress(jobDetails || job) !== t('app.jobView.noAddress')
-                          ? formatAddress(jobDetails || job)
-                          : <span className="text-gray-400 italic">{t('app.jobView.noAddressSet')}</span>}
-                      </span>
-                      {!isLocked && (
-                        <button
-                          onClick={() =>
-                            requestDetachOrRun(() => {
-                              const cj = jobDetails || job
-                              setAddrDraft({
-                                address: cj?.address || '',
-                                zip_code: cj?.zip_code || '',
-                                city: cj?.city || '',
-                                lat: cj?.lat ?? null,
-                                lng: cj?.lng ?? null,
-                              })
-                              setEditingAddress(true)
-                            })
-                          }
-                          className="opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600 flex-shrink-0"
-                          title={t('app.jobView.editAddress')}
-                        >
-                          <PencilIcon className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
+              {editingAddress ? (
+                <div className="mt-2 space-y-3 rounded-lg border border-gray-200 bg-white p-3">
+                  <AddressAutocomplete
+                    address={addrDraft.address}
+                    zip_code={addrDraft.zip_code}
+                    city={addrDraft.city}
+                    lat={addrDraft.lat}
+                    lng={addrDraft.lng}
+                    onChange={(d) => setAddrDraft(d)}
+                    placeholder={t('app.jobView.searchAddress')}
+                  />
+                  {!addrDraft.lat && addrDraft.address.length > 0 && (
+                    <p className="text-xs text-amber-700">{t('app.jobView.selectAddressHint')}</p>
                   )}
-                  <button
-                    onClick={
-                      isLocked
-                        ? undefined
-                        : () => requestDetachOrRun(openTimeModal)
-                    }
-                    className={`flex items-start gap-2 w-full text-left transition-opacity ${
-                      isLocked ? 'cursor-default opacity-60' : 'hover:opacity-80'
-                    }`}
-                  >
-                    <ClockIcon className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
-                    <span className="text-sm text-primary-500">
-                      {formatTimeRange((jobDetails || job)?.scheduled_time_from, (jobDetails || job)?.scheduled_time_to) || t('app.jobView.notSet')}
-                      {routeArrivalEst ? (
-                        <span
-                          className="ml-1.5 font-normal text-gray-400"
-                          title={t('app.jobView.routeArrivalEstTitle', 'Estimated arrival from route order and drive time')}
-                        >
-                          (est. {routeArrivalEst})
-                        </span>
-                      ) : null}
-                    </span>
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (isLocked) return
-                      const d = (jobDetails || job)?.scheduled_date
-                      if (!d) return
-                      requestDetachOrRun(() => handleDateChange(d))
-                    }}
-                    className={`flex items-start gap-2 w-full text-left transition-opacity ${
-                      isLocked ? 'cursor-default opacity-60' : 'hover:opacity-80'
-                    }`}
-                  >
-                    <CalendarIcon className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
-                    <span className="text-sm text-primary-500">
-                      {(jobDetails || job)?.scheduled_date ? formatFullDate((jobDetails || job).scheduled_date) : t('app.jobView.noDate')}
-                    </span>
-                  </button>
-                  {/* Assigned user moved here, below date/time */}
-                  <div className="flex items-start gap-2">
-                    <UserIcon className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
+                  <div className="flex justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => {
-                        if (isLocked) return
-                        requestDetachOrRun(openAssigneeModal)
-                      }}
-                      className={`flex w-full items-center justify-between text-left transition-opacity ${
-                        isLocked ? 'cursor-default opacity-60' : 'hover:opacity-80'
-                      }`}
+                      onClick={() => setEditingAddress(false)}
+                      className="h-9 rounded-lg px-3 text-sm font-medium text-gray-600 hover:bg-gray-100"
                     >
-                      <span className="text-sm text-primary-500 truncate">
-                        {(() => {
-                          const j = jobDetails || job
-                          const firstName = j?.assigned_user_first_name
-                          const lastName = j?.assigned_user_last_name
-                          if (firstName || lastName) {
-                            return `${firstName || ''} ${lastName || ''}`.trim() || t('app.jobView.unassigned')
-                          }
-                          const aid = j?.assigned_user_id
-                          if (aid && users.length > 0) {
-                            const u = users.find((u: any) => Number(u.id) === Number(aid))
-                            if (u) return `${u.first_name || ''} ${u.last_name || ''}`.trim() || t('app.jobView.unassigned')
-                          }
-                          return t('app.jobView.unassigned')
-                        })()}
-                      </span>
-                      {!isLocked && <ChevronDownIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />}
+                      {t('app.common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSaveAddress}
+                      disabled={addrSaving || !addrDraft.lat || !addrDraft.lng}
+                      className="h-9 rounded-lg bg-[#193434] px-4 text-sm font-semibold text-white hover:bg-[#244444] disabled:opacity-40"
+                    >
+                      {addrSaving ? t('app.common.saving') : t('app.jobView.saveAddress')}
                     </button>
                   </div>
-                  {!isLocked && !isProjectedJob && (
-                    <div className="flex items-start gap-2 pt-1">
-                      <SparklesIcon className="w-4 h-4 text-gray-400 flex-shrink-0 mt-0.5" />
-                      <select
-                        value={(jobDetails || job)?.scheduling_flexibility || 'fixed_date'}
-                        onChange={async (e) => {
-                          const jobId = parseJobId((jobDetails || job)?.id)
-                          if (!jobId) return
-                          const value = e.target.value
-                          try {
-                            const token = localStorage.getItem('token')
-                            const res = await fetch(apiUrl(`/jobs/${jobId}`), {
-                              method: 'PUT',
-                              headers: {
-                                Authorization: `Bearer ${token}`,
-                                'Content-Type': 'application/json',
-                              },
-                              body: JSON.stringify({ scheduling_flexibility: value }),
-                            })
-                            if (!res.ok) return
-                            if (jobDetails) {
-                              setJobDetails({ ...jobDetails, scheduling_flexibility: value })
-                            }
-                            if (onJobUpdated) onJobUpdated()
-                          } catch {
-                            /* ignore */
-                          }
-                        }}
-                        className="text-sm text-primary-500 bg-transparent border-none p-0 focus:ring-0 cursor-pointer"
-                      >
-                        <option value="fixed_date">{t('app.scheduling.fixedDate', 'Fixed date')}</option>
-                        <option value="fixed_weekday">{t('app.scheduling.fixedWeekday', 'Fixed weekday')}</option>
-                        <option value="flexible">{t('app.scheduling.flexible', 'Flexible this week')}</option>
-                      </select>
-                    </div>
+                </div>
+              ) : (
+                <div className="mt-0.5 flex items-start gap-1">
+                  <span className="min-w-0 flex-1 text-sm text-gray-500">
+                    {hasAddress ? addressText : <span className="italic text-gray-400">{t('app.jobView.noAddressSet')}</span>}
+                  </span>
+                  {!isLocked && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        requestDetachOrRun(() => {
+                          setAddrDraft({
+                            address: cj?.address || '',
+                            zip_code: cj?.zip_code || '',
+                            city: cj?.city || '',
+                            lat: cj?.lat ?? null,
+                            lng: cj?.lng ?? null,
+                          })
+                          setEditingAddress(true)
+                        })
+                      }
+                      className="-mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100 hover:text-gray-700"
+                      title={t('app.jobView.editAddress')}
+                      aria-label={t('app.jobView.editAddress')}
+                    >
+                      <PencilIcon className="h-3.5 w-3.5" />
+                    </button>
                   )}
                 </div>
+              )}
+
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1">
+                {contactField('phone', clientPhone, PhoneIcon)}
+                {contactField('email', clientEmail, EnvelopeIcon)}
               </div>
 
-              <div className="space-y-3">
-                {(() => {
-                  const jobNoteText = String((jobDetails || job)?.note ?? '').trim()
-                  const realJobId = parseJobId(currentJob?.id)
-                  const canEditJobNote = !isLocked
+              <div className="mt-4 grid grid-cols-4 gap-2">
+                {quickAction(clientPhone ? `tel:${clientPhone.replace(/\s+/g, '')}` : null, PhoneIcon, t('app.jobView.call', 'Call'))}
+                {quickAction(clientPhone ? `sms:${clientPhone.replace(/\s+/g, '')}` : null, ChatBubbleLeftRightIcon, t('app.jobView.sms', 'SMS'))}
+                {quickAction(clientEmail ? `mailto:${clientEmail}` : null, EnvelopeIcon, t('app.jobView.emailAction', 'Email'))}
+                {quickAction(mapsHref, MapPinIcon, t('app.jobView.directions', 'Directions'), true)}
+              </div>
 
-                  // Subscription-generated (projected) jobs surface a button
-                  // that materializes the occurrence and drops the user
-                  // straight into the note editor on the next render.
+              <div className="mt-4 space-y-2 empty:hidden">
+                {cj?.booking_status === 'pending' && cj?.offer_id && !bookingConfirmed && (
+                  <PendingBookingBanner
+                    offerId={Number(cj.offer_id)}
+                    onConfirmed={() => {
+                      setBookingConfirmed(true)
+                      onJobUpdated?.({ jobId: cj?.id })
+                    }}
+                  />
+                )}
+                {isLocked && (
+                  <div className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2.5 text-xs text-amber-800 ring-1 ring-inset ring-amber-200">
+                    <LockClosedIcon className="mt-0.5 h-4 w-4 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <span className="font-semibold">{t('app.jobView.lockedTitle')}</span> {t('app.jobView.lockedDesc')}
+                      {invoiceSummary && (
+                        <>
+                          {' '}
+                          <button type="button" onClick={() => openInvoiceForJob()} className="font-semibold underline">
+                            {t('app.jobView.invoicePrefix')} {invoiceSummary.invoice_number || `#${invoiceSummary.id}`}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+                {isProjectedJob && (
+                  <div className="flex items-start gap-2 rounded-lg bg-gray-50 px-3 py-2.5 text-xs text-gray-600 ring-1 ring-inset ring-gray-200/70">
+                    <ArrowPathIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-400" />
+                    <div className="min-w-0">
+                      {t('app.jobView.fromSubscriptionShort', 'One visit from a subscription. Changes here only affect this date.')}
+                      {typeof currentJob?.client_id === 'number' && (
+                        <>
+                          {' '}
+                          <button
+                            type="button"
+                            onClick={() => router.push(`/clients/${currentJob.client_id}?tab=subscriptions`)}
+                            className="font-semibold text-gray-900 underline"
+                          >
+                            {t('app.jobView.openSubscription', 'Open subscription')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 divide-x divide-gray-200/70 overflow-hidden rounded-lg bg-gray-50 ring-1 ring-inset ring-gray-200/70">
+                <button
+                  type="button"
+                  disabled={isLocked || !scheduledDay}
+                  onClick={() => requestDetachOrRun(() => handleDateChange(scheduledDay))}
+                  className="flex min-w-0 flex-col items-start gap-0.5 px-3 py-3 text-left transition-colors hover:bg-gray-100 disabled:cursor-default disabled:hover:bg-transparent"
+                >
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t('app.jobView.dateLabel', 'Date')}</span>
+                  <span className="w-full truncate text-[15px] font-semibold text-gray-900">
+                    {scheduledDay
+                      ? new Date(`${scheduledDay}T00:00:00`).toLocaleDateString(dateLocale, { weekday: 'short', day: 'numeric', month: 'short' })
+                      : t('app.jobView.noDate')}
+                  </span>
+                  {scheduledDay && <span className="text-xs text-gray-500">{relativeDay(scheduledDay)}</span>}
+                </button>
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => requestDetachOrRun(openTimeModal)}
+                  className="flex min-w-0 flex-col items-start gap-0.5 px-3 py-3 text-left transition-colors hover:bg-gray-100 disabled:cursor-default disabled:hover:bg-transparent"
+                  title={routeArrivalEst ? t('app.jobView.routeArrivalEstTitle', 'Estimated arrival from route order and drive time') : undefined}
+                >
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t('app.jobView.arrivalLabel', 'Arrival')}</span>
+                  <span className="w-full truncate text-[15px] font-semibold tabular-nums text-gray-900">
+                    {routeArrivalEst ? `~${routeArrivalEst}` : agreedTime || t('app.jobView.anyTime', 'Any time')}
+                  </span>
+                  {routeArrivalEst && agreedTime ? (
+                    <span
+                      title={t('app.jobView.agreedShort', 'Agreed {time}').replace('{time}', agreedTime)}
+                      className="max-w-full truncate rounded border border-gray-200 bg-white px-1 text-[10px] font-medium tabular-nums leading-4 text-gray-500"
+                    >
+                      {agreedTime.replace(/\s*-\s*/, '–')}
+                    </span>
+                  ) : (
+                    <span className="text-xs text-gray-500">
+                      {routeArrivalEst
+                        ? t('app.jobView.estimated', 'Estimated')
+                        : agreedTime
+                          ? t('app.jobView.agreedTime', 'Agreed time')
+                          : t('app.jobView.noRouteYet', 'No route yet')}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  disabled={isLocked}
+                  onClick={() => requestDetachOrRun(openAssigneeModal)}
+                  className="flex min-w-0 flex-col items-start gap-0.5 px-3 py-3 text-left transition-colors hover:bg-gray-100 disabled:cursor-default disabled:hover:bg-transparent"
+                >
+                  <span className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t('app.jobView.assignedLabel', 'Assigned')}</span>
+                  {assigneeName ? (
+                    <span className="flex w-full min-w-0 items-center gap-1.5">
+                      <span className="flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-[#193434] text-[9px] font-semibold text-white">
+                        {initials(assigneeName)}
+                      </span>
+                      <span className="truncate text-[15px] font-semibold text-gray-900">{assigneeName.split(' ')[0]}</span>
+                    </span>
+                  ) : (
+                    <span className="text-[15px] font-semibold text-gray-400">{t('app.jobView.unassigned')}</span>
+                  )}
+                  <span className="text-xs text-gray-500">{isLocked ? '\u00a0' : t('app.jobView.tapToChange', 'Tap to change')}</span>
+                </button>
+              </div>
+
+              <div className="mt-4">
+                {(() => {
+                  const jobNoteText = String(cj?.note ?? '').trim()
                   if (isProjectedJob && !isLocked) {
                     return (
                       <button
                         type="button"
                         onClick={() =>
                           requestDetachOrRun(async (newJobId) => {
-                            const id = newJobId ?? parseJobId((jobDetails || job)?.id)
+                            const id = newJobId ?? parseJobId(cj?.id)
                             if (id != null) setAutoStartNoteJobId(id)
                           })
                         }
-                        className="w-full text-left rounded-lg bg-white/80 border border-dashed border-slate-300 px-3 py-2.5 min-h-[3rem] hover:bg-slate-50 transition-colors"
+                        className={`${jobNoteCardClass(!!jobNoteText)} block min-h-[3rem] w-full px-3 py-2.5 text-left transition-colors hover:bg-gray-50`}
                       >
                         {jobNoteText ? (
-                          <span className="text-sm whitespace-pre-wrap text-primary-600">
-                            {jobNoteText}
-                          </span>
+                          <span className="whitespace-pre-wrap">{jobNoteText}</span>
                         ) : (
-                          <span className="text-sm text-slate-500">
-                            {t('app.jobView.jobDescriptionPlaceholder')}
-                          </span>
+                          <span className="text-gray-400">{t('app.jobView.jobDescriptionPlaceholder')}</span>
                         )}
                       </button>
                     )
                   }
-
                   return (
                     <JobNoteCard
                       key={realJobId ?? 'no-job'}
                       jobId={realJobId}
                       jobNoteText={jobNoteText}
-                      canEdit={canEditJobNote && realJobId != null}
+                      canEdit={!isLocked && realJobId != null}
                       onSaveJobNote={saveJobNote}
                       autoStartEditingForJobId={autoStartNoteJobId}
                       onAutoStartConsumed={() => setAutoStartNoteJobId(null)}
                     />
                   )
                 })()}
+              </div>
 
-                <div className="flex gap-1 p-1 rounded-xl bg-slate-200/80">
+              <div className="mt-5 flex items-center gap-5 border-b border-gray-200">
+                {(['tasks', 'history'] as const).map((tab) => (
                   <button
+                    key={tab}
                     type="button"
-                    onClick={() => setActiveDetailTab('tasks')}
-                    className={`flex-1 min-h-[40px] rounded-lg text-sm font-bold transition-colors ${
-                      activeDetailTab === 'tasks'
-                        ? 'bg-white text-primary-700 shadow-sm'
-                        : 'text-slate-600 hover:text-primary-700'
+                    onClick={() => setActiveDetailTab(tab)}
+                    className={`-mb-px border-b-2 pb-2 text-sm font-semibold transition-colors ${
+                      activeDetailTab === tab ? 'border-gray-900 text-gray-900' : 'border-transparent text-gray-500 hover:text-gray-800'
                     }`}
                   >
-                    {t('app.jobView.tasks')}
+                    {tab === 'tasks' ? t('app.jobView.tasks') : t('app.jobView.tabHistory')}
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveDetailTab('history')}
-                    className={`flex-1 min-h-[40px] rounded-lg text-sm font-bold transition-colors ${
-                      activeDetailTab === 'history'
-                        ? 'bg-white text-primary-700 shadow-sm'
-                        : 'text-slate-600 hover:text-primary-700'
-                    }`}
-                  >
-                    {t('app.jobView.tabHistory')}
-                  </button>
-                </div>
+                ))}
+              </div>
 
-                {activeDetailTab === 'tasks' && (
-              <div>
-                {(() => {
-                  const primary = jobDetails || job
-                  const sections: Array<{ key: string; source: any; services: any[]; isPrimary: boolean }> = [
-                    {
-                      key: String(primary?.id ?? 'primary'),
-                      source: primary,
-                      services: primary?.services || primary?.job_services || [],
-                      isPrimary: true,
-                    },
-                  ]
-                  if (Array.isArray(visitSiblings)) {
-                    for (const sib of visitSiblings) {
-                      const key = String(sib?.id ?? '')
-                      if (!key) continue
-                      const detail = siblingDetailsById[key] || sib
-                      sections.push({
-                        key,
-                        source: detail,
-                        services: detail?.services || detail?.job_services || [],
-                        isPrimary: false,
-                      })
+              {activeDetailTab === 'tasks' && (
+                <div className="pt-3">
+                  {(() => {
+                    const primary = cj
+                    const sections: Array<{ key: string; source: any; services: any[]; isPrimary: boolean }> = [
+                      {
+                        key: String(primary?.id ?? 'primary'),
+                        source: primary,
+                        services: primary?.services || primary?.job_services || [],
+                        isPrimary: true,
+                      },
+                    ]
+                    if (Array.isArray(visitSiblings)) {
+                      for (const sib of visitSiblings) {
+                        const key = String(sib?.id ?? '')
+                        if (!key) continue
+                        const detail = siblingDetailsById[key] || sib
+                        sections.push({
+                          key,
+                          source: detail,
+                          services: detail?.services || detail?.job_services || [],
+                          isPrimary: false,
+                        })
+                      }
                     }
-                  }
-                  const showSectionTitles = sections.length > 1
-                  const visibleDrafts = taskDrafts.filter((d) => !d.removed)
-                  const allSvcs = editingTasks
-                    ? visibleDrafts
-                    : sections.flatMap((sec) => sec.services)
-                  const totalTasks = allSvcs.length
-                  const completedCount = editingTasks
-                    ? visibleDrafts.filter((s) => s.status === 'completed').length
-                    : allSvcs.filter((s: any) => s.status === 'completed').length
-                  const totalDuration = editingTasks
-                    ? visibleDrafts.reduce((sum, s) => sum + (Number(s.custom_duration_minutes) || 0), 0)
-                    : sections.reduce((sum, sec) => {
-                        const fromJob = sec.source?.total_duration
-                        if (fromJob != null && Number.isFinite(Number(fromJob))) return sum + Number(fromJob)
-                        return sum + sec.services.reduce(
-                          (s: number, svc: any) => s + (Number(svc.custom_duration_minutes ?? svc.duration_minutes) || 0),
-                          0,
-                        )
-                      }, 0)
-                  const totalPrice = editingTasks
-                    ? visibleDrafts.reduce((sum, s) => {
-                        const unit = Number(s.custom_price) || 0
-                        const qty = Number(s.quantity) > 0 ? Number(s.quantity) : 1
-                        return sum + unit * qty
-                      }, 0)
-                    : sections.reduce((sum, sec) => {
-                        const fromJob = sec.source?.total_price
-                        if (fromJob != null && Number.isFinite(Number(fromJob))) return sum + Number(fromJob)
-                        return sum + sec.services.reduce(
-                          (s: number, svc: any) => {
-                            const unit = Number(svc.custom_price ?? svc.price) || 0
-                            const qty = Number(svc.quantity) > 0 ? Number(svc.quantity) : 1
-                            return s + unit * qty
-                          },
-                          0,
-                        )
-                      }, 0)
-                  const canEditServices = !isLocked
-                  const filteredCatalog = catalogServices.filter((s) =>
-                    !addTaskSearch.trim()
-                    || s.title.toLowerCase().includes(addTaskSearch.trim().toLowerCase()),
-                  )
+                    const showSectionTitles = sections.length > 1
+                    const visibleDrafts = taskDrafts.filter((d) => !d.removed)
+                    const allSvcs = editingTasks ? visibleDrafts : sections.flatMap((sec) => sec.services)
+                    const totalTasks = allSvcs.length
+                    const completedCount = editingTasks
+                      ? visibleDrafts.filter((s) => s.status === 'completed').length
+                      : allSvcs.filter((s: any) => s.status === 'completed').length
+                    const totalDuration = editingTasks
+                      ? visibleDrafts.reduce((sum, s) => sum + (Number(s.custom_duration_minutes) || 0), 0)
+                      : sections.reduce((sum, sec) => {
+                          const fromJob = sec.source?.total_duration
+                          if (fromJob != null && Number.isFinite(Number(fromJob))) return sum + Number(fromJob)
+                          return (
+                            sum +
+                            sec.services.reduce(
+                              (s: number, svc: any) => s + (Number(svc.custom_duration_minutes ?? svc.duration_minutes) || 0),
+                              0,
+                            )
+                          )
+                        }, 0)
+                    const totalPrice = editingTasks
+                      ? visibleDrafts.reduce((sum, s) => {
+                          const unit = Number(s.custom_price) || 0
+                          const qty = Number(s.quantity) > 0 ? Number(s.quantity) : 1
+                          return sum + unit * qty
+                        }, 0)
+                      : sections.reduce((sum, sec) => {
+                          const fromJob = sec.source?.total_price
+                          if (fromJob != null && Number.isFinite(Number(fromJob))) return sum + Number(fromJob)
+                          return (
+                            sum +
+                            sec.services.reduce((s: number, svc: any) => {
+                              const unit = Number(svc.custom_price ?? svc.price) || 0
+                              const qty = Number(svc.quantity) > 0 ? Number(svc.quantity) : 1
+                              return s + unit * qty
+                            }, 0)
+                          )
+                        }, 0)
+                    const canEditServices = !isLocked
+                    const filteredCatalog = catalogServices.filter(
+                      (s) => !addTaskSearch.trim() || s.title.toLowerCase().includes(addTaskSearch.trim().toLowerCase()),
+                    )
 
-                  const renderServiceRow = (s: any, sectionJobId: number | null, sectionIsPrimary: boolean) => {
-                    const serviceStatus = (s.status || (s.is_completed ? 'completed' : 'scheduled')) as string
-                    const isServiceCompleted = serviceStatus === 'completed'
-                    const isServiceCancelled = serviceStatus === 'cancelled'
-                    const isUpdating = updatingServiceId === s.id
-                    const canMutate = canEditServices && !!s.id && sectionJobId != null
-                    const runMutation = async (nextStatus: 'scheduled' | 'completed' | 'cancelled') => {
-                      if (!s?.id || sectionJobId == null) return
-                      if (sectionIsPrimary) {
-                        const jobId = await ensureRealJobId()
-                        if (!jobId) return
-                        updateServiceStatus(jobId, s.id, nextStatus)
-                        return
+                    const renderServiceRow = (s: any, sectionJobId: number | null, sectionIsPrimary: boolean) => {
+                      const serviceStatus = (s.status || (s.is_completed ? 'completed' : 'scheduled')) as string
+                      const isServiceCompleted = serviceStatus === 'completed'
+                      const isServiceCancelled = serviceStatus === 'cancelled'
+                      const isUpdating = updatingServiceId === s.id
+                      const canMutate = canEditServices && !!s.id && sectionJobId != null
+                      const runMutation = async (nextStatus: 'scheduled' | 'completed' | 'cancelled') => {
+                        if (!s?.id || sectionJobId == null) return
+                        if (sectionIsPrimary) {
+                          const jobId = await ensureRealJobId()
+                          if (!jobId) return
+                          updateServiceStatus(jobId, s.id, nextStatus)
+                          return
+                        }
+                        updateServiceStatus(sectionJobId, s.id, nextStatus)
                       }
-                      updateServiceStatus(sectionJobId, s.id, nextStatus)
-                    }
-                    const handleCheckClick = async () => {
-                      if (!canMutate) return
-                      const next = s.status === 'completed' ? 'scheduled' : s.status === 'cancelled' ? 'scheduled' : 'completed'
-                      if (sectionIsPrimary) {
-                        requestDetachOrRun(() => runMutation(next))
-                      } else {
-                        await runMutation(next)
+                      const handleCheckClick = async () => {
+                        if (!canMutate) return
+                        const next = s.status === 'completed' ? 'scheduled' : s.status === 'cancelled' ? 'scheduled' : 'completed'
+                        if (sectionIsPrimary) requestDetachOrRun(() => runMutation(next))
+                        else await runMutation(next)
                       }
-                    }
-                    const handleCancelClick = async () => {
-                      if (!canMutate) return
-                      const next = s.status === 'cancelled' ? 'scheduled' : 'cancelled'
-                      if (sectionIsPrimary) {
-                        requestDetachOrRun(() => runMutation(next))
-                      } else {
-                        await runMutation(next)
+                      const handleCancelClick = async () => {
+                        if (!canMutate) return
+                        const next = s.status === 'cancelled' ? 'scheduled' : 'cancelled'
+                        if (sectionIsPrimary) requestDetachOrRun(() => runMutation(next))
+                        else await runMutation(next)
                       }
-                    }
-                    return (
-                      <div
-                        key={`${sectionJobId ?? 'x'}-${s.service_id || s.id}`}
-                        className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 transition-colors shadow-sm ${isServiceCancelled ? 'bg-red-50 shadow-red-100/50' : 'bg-white'}`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => void handleCheckClick()}
-                          disabled={!canMutate || isUpdating}
-                          className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 border-2 transition-colors disabled:opacity-50 ${isServiceCancelled ? 'border-red-300 bg-red-100 text-red-500' : isServiceCompleted ? 'border-accent-500 bg-accent-50 text-accent-600' : 'border-gray-300 bg-white hover:border-accent-400'}`}
-                          title={isServiceCancelled ? t('app.jobView.undoCancel') : isServiceCompleted ? t('app.jobsPage.markNotCompleted') : t('app.jobsPage.markCompleted')}
+                      const mins = Number(s.custom_duration_minutes ?? s.duration_minutes) || 0
+                      return (
+                        <div
+                          key={`${sectionJobId ?? 'x'}-${s.service_id || s.id}`}
+                          className={`flex items-center gap-3 rounded-lg px-3 py-2.5 ring-1 ring-inset transition-colors ${
+                            isServiceCancelled ? 'bg-red-50/70 ring-red-100' : 'bg-gray-50 ring-gray-200/70'
+                          }`}
                         >
-                          {isServiceCancelled ? (
-                            <XMarkIcon className="w-3 h-3" strokeWidth={2.5} />
-                          ) : (
-                            <CheckIcon className={`w-3 h-3 ${isServiceCompleted ? 'text-accent-600' : 'text-gray-400'}`} />
-                          )}
-                        </button>
-                        <div className="flex-1 min-w-0 flex items-center gap-2">
-                          <span className={`text-sm font-medium truncate ${isServiceCancelled ? 'text-red-700 line-through' : 'text-primary-500'}`}>
-                            {s.title || s.service_title || s.service_name || t('app.jobView.task')}
-                          </span>
-                          {Number(s.quantity) > 0 && Number(s.quantity) !== 1 && (
-                            <span className="text-xs text-gray-400 flex-shrink-0 tabular-nums">
-                              ×{Number(s.quantity)}
-                            </span>
-                          )}
-                          {(Number(s.custom_duration_minutes ?? s.duration_minutes) || 0) > 0 && (
-                            <span className="text-xs text-gray-500 flex-shrink-0">
-                              {formatDuration(s.custom_duration_minutes ?? s.duration_minutes ?? 0)}
-                            </span>
-                          )}
-                        </div>
-                        <div className={`text-sm font-medium flex-shrink-0 ${isServiceCancelled ? 'text-red-600' : 'text-primary-500'}`}>
-                          {formatPrice(
-                            (Number(s.custom_price ?? s.price) || 0) *
-                              (Number(s.quantity) > 0 ? Number(s.quantity) : 1),
-                          )}
-                        </div>
-                        {canMutate && (
                           <button
                             type="button"
-                            onClick={() => void handleCancelClick()}
-                            disabled={isUpdating}
-                            className="flex-shrink-0 text-xs font-medium px-2 py-1 rounded text-red-600 hover:bg-red-100 disabled:opacity-50"
+                            onClick={() => void handleCheckClick()}
+                            disabled={!canMutate || isUpdating}
+                            className={`flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full border-2 transition-colors disabled:opacity-50 ${
+                              isServiceCancelled
+                                ? 'border-red-300 bg-white text-red-500'
+                                : isServiceCompleted
+                                  ? 'border-accent-500 bg-accent-500 text-white'
+                                  : 'border-gray-300 bg-white text-transparent hover:border-gray-400'
+                            }`}
+                            title={
+                              isServiceCancelled
+                                ? t('app.jobView.undoCancel')
+                                : isServiceCompleted
+                                  ? t('app.jobsPage.markNotCompleted')
+                                  : t('app.jobsPage.markCompleted')
+                            }
                           >
-                            {isServiceCancelled ? t('app.jobView.undo') : t('app.common.cancel')}
+                            {isServiceCancelled ? <XMarkIcon className="h-3.5 w-3.5" strokeWidth={2.5} /> : <CheckIcon className="h-3.5 w-3.5" strokeWidth={2.5} />}
                           </button>
-                        )}
-                      </div>
-                    )
-                  }
-
-                  return (
-                    <>
-                      {/* Edit / save toolbar */}
-                      {canEditServices && (
-                        <div className="flex items-center justify-end gap-2 mb-3">
-                          {editingTasks ? (
-                            <>
-                              <button
-                                type="button"
-                                onClick={cancelEditingTasks}
-                                disabled={savingTasks}
-                                className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2 py-1.5"
-                              >
-                                {t('app.common.cancel', 'Cancel')}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => requestDetachOrRun(() => void saveTaskEdits())}
-                                disabled={savingTasks}
-                                className="inline-flex items-center gap-1.5 rounded-lg bg-accent-500 text-white text-xs font-semibold px-3 py-1.5 hover:bg-accent-600 disabled:opacity-50"
-                              >
-                                {savingTasks ? t('app.common.saving', 'Saving…') : t('app.common.save', 'Save')}
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => requestDetachOrRun((newId) => void beginEditTasks(newId))}
-                              className="inline-flex items-center gap-1.5 rounded-lg border border-gray-200 bg-white text-xs font-semibold text-gray-700 px-3 py-1.5 hover:bg-gray-50"
-                            >
-                              <PencilIcon className="w-3.5 h-3.5" />
-                              {t('app.jobView.editTasks', 'Edit tasks')}
-                            </button>
-                          )}
-                        </div>
-                      )}
-
-                      {editingTasks ? (
-                        <div className="space-y-2">
-                          {visibleDrafts.length === 0 && (
-                            <p className="text-sm text-gray-500 py-2 text-center">{t('app.jobView.noTasks')}</p>
-                          )}
-                          {visibleDrafts.map((row) => (
+                          <div className="min-w-0 flex-1">
                             <div
-                              key={row.key}
-                              className="rounded-lg bg-white border border-gray-200 px-3 py-2.5 space-y-2 shadow-sm"
+                              className={`truncate text-sm font-medium ${
+                                isServiceCancelled ? 'text-red-700 line-through' : isServiceCompleted ? 'text-gray-500' : 'text-gray-900'
+                              }`}
                             >
-                              <div className="flex items-start gap-2">
-                                <input
-                                  type="text"
-                                  value={row.title}
-                                  onChange={(e) => updateTaskDraft(row.key, 'title', e.target.value)}
-                                  disabled={!!row.service_id && !row.isNew}
-                                  className="flex-1 min-w-0 text-sm font-medium text-primary-700 bg-transparent border-b border-transparent focus:border-accent-400 outline-none disabled:text-primary-500"
-                                  placeholder={t('app.jobView.taskTitle', 'Task title')}
-                                />
+                              {s.title || s.service_title || s.service_name || t('app.jobView.task')}
+                              {Number(s.quantity) > 0 && Number(s.quantity) !== 1 && (
+                                <span className="ml-1 font-normal tabular-nums text-gray-400">×{Number(s.quantity)}</span>
+                              )}
+                            </div>
+                            {mins > 0 && <div className="text-xs tabular-nums text-gray-500">{formatDuration(mins)}</div>}
+                          </div>
+                          <div className={`flex-shrink-0 text-sm font-medium tabular-nums ${isServiceCancelled ? 'text-red-600' : 'text-gray-900'}`}>
+                            {formatPrice((Number(s.custom_price ?? s.price) || 0) * (Number(s.quantity) > 0 ? Number(s.quantity) : 1))}
+                          </div>
+                          {canMutate &&
+                            (isServiceCancelled ? (
+                              <button
+                                type="button"
+                                onClick={() => void handleCancelClick()}
+                                disabled={isUpdating}
+                                className="flex-shrink-0 rounded-md px-2 py-1 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                              >
+                                {t('app.jobView.undo')}
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => void handleCancelClick()}
+                                disabled={isUpdating}
+                                className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-gray-200/70 hover:text-red-600 disabled:opacity-50"
+                                title={t('app.jobView.cancelTask', 'Cancel task')}
+                                aria-label={t('app.jobView.cancelTask', 'Cancel task')}
+                              >
+                                <XMarkIcon className="h-4 w-4" />
+                              </button>
+                            ))}
+                        </div>
+                      )
+                    }
+
+                    return (
+                      <>
+                        <div className="mb-3 flex items-center gap-3">
+                          <p className="min-w-0 flex-1 truncate text-xs tabular-nums text-gray-500">
+                            {totalTasks > 0 ? (
+                              <>
+                                <span className="font-semibold text-gray-900">
+                                  {t('app.jobView.tasksProgress')
+                                    .replace('{{done}}', String(completedCount))
+                                    .replace('{{total}}', String(totalTasks || 0))}
+                                </span>
+                                <span className="mx-1.5 text-gray-300">·</span>
+                                {formatDuration(totalDuration)}
+                                <span className="mx-1.5 text-gray-300">·</span>
+                                {formatPrice(totalPrice)}
+                              </>
+                            ) : (
+                              t('app.jobView.noTasks')
+                            )}
+                          </p>
+                          {canEditServices &&
+                            (editingTasks ? (
+                              <div className="flex flex-shrink-0 items-center gap-1.5">
                                 <button
                                   type="button"
-                                  onClick={() => markTaskRemoved(row.key)}
-                                  className="p-1 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded"
-                                  title={t('app.jobView.removeTask', 'Remove task')}
+                                  onClick={cancelEditingTasks}
+                                  disabled={savingTasks}
+                                  className="h-8 rounded-md px-2.5 text-xs font-semibold text-gray-600 hover:bg-gray-100"
                                 >
-                                  <TrashIcon className="w-4 h-4" />
+                                  {t('app.common.cancel', 'Cancel')}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => requestDetachOrRun(() => void saveTaskEdits())}
+                                  disabled={savingTasks}
+                                  className="h-8 rounded-md bg-[#193434] px-3 text-xs font-semibold text-white hover:bg-[#244444] disabled:opacity-50"
+                                >
+                                  {savingTasks ? t('app.common.saving', 'Saving…') : t('app.common.save', 'Save')}
                                 </button>
                               </div>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <label className="flex items-center gap-1 text-[11px] text-gray-500">
-                                  Qty
-                                  <input
-                                    type="number"
-                                    min={0.001}
-                                    step="any"
-                                    value={row.quantity}
-                                    onChange={(e) => updateTaskDraft(row.key, 'quantity', parseFloat(e.target.value) || 1)}
-                                    className="w-14 px-1.5 py-1 text-xs border border-gray-200 rounded-md"
-                                  />
-                                </label>
-                                <label className="flex items-center gap-1 text-[11px] text-gray-500">
-                                  {companyCurrency}
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step="0.01"
-                                    value={row.custom_price}
-                                    onChange={(e) => updateTaskDraft(row.key, 'custom_price', parseFloat(e.target.value) || 0)}
-                                    className="w-16 px-1.5 py-1 text-xs border border-gray-200 rounded-md"
-                                  />
-                                </label>
-                                <label className="flex items-center gap-1 text-[11px] text-gray-500">
-                                  min
-                                  <input
-                                    type="number"
-                                    min={0}
-                                    step={1}
-                                    value={row.custom_duration_minutes}
-                                    onChange={(e) => updateTaskDraft(row.key, 'custom_duration_minutes', parseInt(e.target.value, 10) || 0)}
-                                    className="w-14 px-1.5 py-1 text-xs border border-gray-200 rounded-md"
-                                  />
-                                </label>
-                                <span className="ml-auto text-xs font-semibold text-primary-600 tabular-nums">
-                                  {formatPrice(
-                                    (Number(row.custom_price) || 0) *
-                                      (Number(row.quantity) > 0 ? Number(row.quantity) : 1),
-                                  )}
-                                </span>
-                              </div>
-                            </div>
-                          ))}
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => requestDetachOrRun((newId) => void beginEditTasks(newId))}
+                                className="inline-flex h-8 flex-shrink-0 items-center gap-1.5 rounded-md border border-gray-200 bg-white px-2.5 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                              >
+                                <PencilIcon className="h-3.5 w-3.5" />
+                                {t('app.jobView.editTasks', 'Edit tasks')}
+                              </button>
+                            ))}
+                        </div>
 
-                          <div className="relative pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setShowAddTaskPicker((v) => !v)}
-                              className="w-full flex items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 bg-white px-3 py-2.5 text-xs font-semibold text-accent-700 hover:bg-accent-50/40"
-                            >
-                              <PlusIcon className="w-4 h-4" />
-                              {t('app.jobView.addTask', 'Add task')}
-                            </button>
-                            {showAddTaskPicker && (
-                              <div className="absolute left-0 right-0 mt-1 z-20 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
-                                <input
-                                  type="text"
-                                  value={addTaskSearch}
-                                  onChange={(e) => setAddTaskSearch(e.target.value)}
-                                  placeholder={t('app.jobView.searchItems', 'Search items…')}
-                                  className="w-full px-3 py-2 text-sm border-b border-gray-100 outline-none"
-                                  autoFocus
-                                />
-                                <div className="max-h-48 overflow-y-auto">
+                        {editingTasks ? (
+                          <div className="space-y-2">
+                            {visibleDrafts.map((row) => (
+                              <div key={row.key} className="space-y-2.5 rounded-lg border border-gray-200 bg-white p-3">
+                                <div className="flex items-center gap-2">
+                                  <input
+                                    type="text"
+                                    value={row.title}
+                                    onChange={(e) => updateTaskDraft(row.key, 'title', e.target.value)}
+                                    disabled={!!row.service_id && !row.isNew}
+                                    className="h-9 min-w-0 flex-1 rounded-md border border-gray-200 px-2.5 text-base font-medium text-gray-900 focus:border-gray-400 focus:outline-none disabled:border-transparent disabled:bg-transparent disabled:px-0 sm:text-sm"
+                                    placeholder={t('app.jobView.taskTitle', 'Task title')}
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => markTaskRemoved(row.key)}
+                                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-gray-400 hover:bg-red-50 hover:text-red-600"
+                                    title={t('app.jobView.removeTask', 'Remove task')}
+                                    aria-label={t('app.jobView.removeTask', 'Remove task')}
+                                  >
+                                    <TrashIcon className="h-4 w-4" />
+                                  </button>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <label className="inline-flex h-7 items-center gap-1 rounded-md border border-gray-200 bg-white pl-2 text-xs text-gray-500">
+                                    {t('app.jobView.qtyShort', 'Qty')}
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={0.001}
+                                      step="any"
+                                      value={row.quantity}
+                                      onChange={(e) => updateTaskDraft(row.key, 'quantity', parseFloat(e.target.value) || 1)}
+                                      className="h-full w-12 rounded-r-md bg-transparent px-1 text-xs font-medium tabular-nums text-gray-900 focus:outline-none"
+                                    />
+                                  </label>
+                                  <label className="inline-flex h-7 items-center gap-1 rounded-md border border-gray-200 bg-white pl-2 text-xs text-gray-500">
+                                    {companyCurrency}
+                                    <input
+                                      type="number"
+                                      inputMode="decimal"
+                                      min={0}
+                                      step="0.01"
+                                      value={row.custom_price}
+                                      onChange={(e) => updateTaskDraft(row.key, 'custom_price', parseFloat(e.target.value) || 0)}
+                                      className="h-full w-16 rounded-r-md bg-transparent px-1 text-xs font-medium tabular-nums text-gray-900 focus:outline-none"
+                                    />
+                                  </label>
+                                  <DurationField
+                                    variant="chip"
+                                    value={Number(row.custom_duration_minutes) || 0}
+                                    onChange={(m) => updateTaskDraft(row.key, 'custom_duration_minutes', m)}
+                                  />
+                                  <span className="ml-auto text-sm font-semibold tabular-nums text-gray-900">
+                                    {formatPrice((Number(row.custom_price) || 0) * (Number(row.quantity) > 0 ? Number(row.quantity) : 1))}
+                                  </span>
+                                </div>
+                              </div>
+                            ))}
+
+                            {showAddTaskPicker ? (
+                              <div className="overflow-hidden rounded-lg border border-gray-200 bg-white">
+                                <div className="flex items-center gap-2 border-b border-gray-100 px-3">
+                                  <MagnifyingGlassIcon className="h-4 w-4 flex-shrink-0 text-gray-400" />
+                                  <input
+                                    type="text"
+                                    value={addTaskSearch}
+                                    onChange={(e) => setAddTaskSearch(e.target.value)}
+                                    placeholder={t('app.jobView.searchItems', 'Search items…')}
+                                    className="h-10 min-w-0 flex-1 bg-transparent text-base outline-none sm:text-sm"
+                                    autoFocus
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() => setShowAddTaskPicker(false)}
+                                    className="flex h-7 w-7 items-center justify-center rounded-md text-gray-400 hover:bg-gray-100"
+                                    aria-label={t('app.common.close', 'Close')}
+                                  >
+                                    <XMarkIcon className="h-4 w-4" />
+                                  </button>
+                                </div>
+                                <div className="max-h-56 overflow-y-auto">
                                   {filteredCatalog.map((svc) => (
                                     <button
                                       key={svc.id}
                                       type="button"
                                       onClick={() => addCatalogTask(svc)}
-                                      className="w-full px-3 py-2 text-left hover:bg-gray-50 border-b border-gray-50"
+                                      className="flex w-full items-center gap-3 px-3 py-2.5 text-left hover:bg-gray-50"
                                     >
-                                      <div className="text-sm font-medium text-gray-900">{svc.title}</div>
-                                      <div className="text-[11px] text-gray-500">
-                                        {formatPrice(Number(svc.price) || 0)}
-                                        {Number(svc.duration_minutes) > 0 ? ` · ${svc.duration_minutes} min` : ''}
-                                      </div>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-sm font-medium text-gray-900">{svc.title}</span>
+                                        {Number(svc.duration_minutes) > 0 && (
+                                          <span className="block text-xs text-gray-500">{formatDuration(Number(svc.duration_minutes))}</span>
+                                        )}
+                                      </span>
+                                      <span className="text-sm tabular-nums text-gray-700">{formatPrice(Number(svc.price) || 0)}</span>
                                     </button>
                                   ))}
                                   {filteredCatalog.length === 0 && (
-                                    <p className="px-3 py-2 text-xs text-gray-500">No items found</p>
+                                    <p className="px-3 py-3 text-xs text-gray-500">{t('app.jobView.noItemsFound', 'No items found')}</p>
                                   )}
                                 </div>
                                 <button
                                   type="button"
                                   onClick={addCustomTask}
-                                  className="w-full px-3 py-2.5 text-left text-sm font-semibold text-accent-700 bg-gray-50 hover:bg-accent-50 border-t border-gray-100"
+                                  className="flex w-full items-center gap-2 border-t border-gray-100 bg-gray-50 px-3 py-2.5 text-left text-sm font-semibold text-gray-800 hover:bg-gray-100"
                                 >
-                                  <PlusIcon className="w-4 h-4 inline mr-1.5" />
+                                  <PlusIcon className="h-4 w-4" />
                                   {t('app.jobView.customTask', 'Custom task')}
                                 </button>
                               </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setShowAddTaskPicker(true)}
+                                className="flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 text-sm font-semibold text-gray-700 hover:border-gray-400 hover:bg-gray-50"
+                              >
+                                <PlusIcon className="h-4 w-4" />
+                                {t('app.jobView.addTask', 'Add task')}
+                              </button>
                             )}
                           </div>
-                        </div>
-                      ) : totalTasks > 0 ? (
-                        <div className="space-y-4">
-                          {sections.map((sec, idx) => {
-                            const sectionJobId = parseJobId(sec.source?.id)
-                            const sourceLabel = visitJobSourceLabel(sec.source, t)
-                            return (
-                              <div key={sec.key}>
-                                {showSectionTitles && idx > 0 && (
-                                  <div className="border-t border-slate-200 mb-3" role="separator" />
-                                )}
-                                {showSectionTitles && (
-                                  <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 mb-2">
-                                    {sourceLabel}
-                                  </p>
-                                )}
-                                {sec.services.length > 0 ? (
-                                  <div className="space-y-1.5">
-                                    {sec.services.map((s: any) =>
-                                      renderServiceRow(s, sectionJobId, sec.isPrimary),
-                                    )}
-                                  </div>
-                                ) : showSectionTitles ? (
-                                  <p className="text-sm text-gray-500 py-2">{t('app.jobView.noTasks')}</p>
-                                ) : null}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      ) : (
-                        <p className="text-sm text-gray-500 py-4 text-center">{t('app.jobView.noTasks')}</p>
-                      )}
-                      {totalTasks > 0 && (
-                        <p className="mt-2 text-right text-xs text-gray-500 tabular-nums leading-relaxed">
-                          <span>
-                            {t('app.jobView.tasksProgress')
-                              .replace('{{done}}', String(completedCount))
-                              .replace('{{total}}', String(totalTasks || 0))}
-                          </span>
-                          <span className="mx-2 text-gray-300" aria-hidden>
-                            ·
-                          </span>
-                          <span>
-                            {t('app.jobView.timeLabel')} {formatDuration(totalDuration)}
-                          </span>
-                          <span className="mx-2 text-gray-300" aria-hidden>
-                            ·
-                          </span>
-                          <span>
-                            {t('app.jobView.valueLabel')} {formatPrice(totalPrice)}
-                          </span>
-                        </p>
-                      )}
-                    </>
-                  )
-                })()}
-              </div>
-                )}
-
-                {activeDetailTab === 'history' && (
-              <div>
-                {logsLoading ? (
-                  <div className="flex items-center justify-center py-4">
-                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-accent-500 border-t-transparent"></div>
-                  </div>
-                ) : jobLogs.length > 0 ? (
-                  <div className="relative pl-0">
-                    {/* Continuous vertical line through all bullets (like mobile) */}
-                    <div
-                      className="absolute w-0.5 top-5 bottom-4 z-0"
-                      style={{ left: '10px', backgroundColor: '#BFD1C5' }}
-                    />
-                    {jobLogs.map((log) => {
-                      const mainText =
-                        log.note_content ||
-                        log.description ||
-                        (log.notification_subject ? 'Notification: ' + log.notification_subject : null) ||
-                        (log.notification_email ? 'Notification sent' : null) ||
-                        'Update'
-                      const isInvoiceLog = log.action === 'invoice-draft' || log.action === 'invoice-sent'
-                      const isMaterializedLog = log.action === 'materialized'
-                      let invoiceIdFromDescription: number | null = null
-                      if (isInvoiceLog && typeof log.description === 'string') {
-                        const match = log.description.match(/\/invoices\/(\d+)/)
-                        if (match) {
-                          const parsed = parseInt(match[1], 10)
-                          if (Number.isFinite(parsed)) invoiceIdFromDescription = parsed
-                        }
-                      }
-                      const currentJobData = jobDetails || job
-                      const subId = typeof currentJobData?.recurring_job_id === 'number' ? currentJobData.recurring_job_id : null
-                      const clientIdForSub = typeof currentJobData?.client_id === 'number' ? currentJobData.client_id : null
-                      const baseText = isMaterializedLog
-                        ? 'Created by subscription'
-                        : isInvoiceLog
-                          ? (log.action === 'invoice-draft' ? 'Invoice draft created' : 'Invoice sent')
-                          : mainText
-                      return (
-                        <div key={log.id} className="flex gap-4 mb-4 relative z-10">
-                          {/* Left: dot (centered on the line) */}
-                          <div className="w-5 flex flex-col items-center flex-shrink-0">
-                            <div
-                              className="w-3 h-3 rounded-full border-2 flex-shrink-0"
-                              style={{ backgroundColor: '#193434', borderColor: '#F6F9F7' }}
-                            />
+                        ) : totalTasks > 0 ? (
+                          <div className="space-y-4">
+                            {sections.map((sec) => {
+                              const sectionJobId = parseJobId(sec.source?.id)
+                              return (
+                                <div key={sec.key}>
+                                  {showSectionTitles && (
+                                    <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                                      {visitJobSourceLabel(sec.source, t)}
+                                    </p>
+                                  )}
+                                  {sec.services.length > 0 ? (
+                                    <div className="space-y-1.5">{sec.services.map((s: any) => renderServiceRow(s, sectionJobId, sec.isPrimary))}</div>
+                                  ) : showSectionTitles ? (
+                                    <p className="py-2 text-sm text-gray-500">{t('app.jobView.noTasks')}</p>
+                                  ) : null}
+                                </div>
+                              )
+                            })}
                           </div>
-                          {/* Right: white box (like mobile timelineContent) */}
-                          <div className="flex-1 min-w-0 bg-white rounded-xl p-4 -mt-0.5">
-                            <div className="text-[11px] text-gray-400 font-mono">
-                              {formatLogTime(log.created_at)}
-                              {getUserDisplayName(log) && ` · ${getUserDisplayName(log)}`}
-                            </div>
-                            <div className="mt-1 text-sm text-primary-500 leading-relaxed whitespace-pre-wrap">
-                              {baseText}
-                              {isMaterializedLog && subId != null && (
-                                <>
-                                  {' '}(ID: {subId}){' '}
-                                  {clientIdForSub != null && (
+                        ) : null}
+                      </>
+                    )
+                  })()}
+                </div>
+              )}
+
+              {activeDetailTab === 'history' && (
+                <div className="pt-4">
+                  {realJobId != null && !isProjectedJob && !isLocked && (
+                    <div className="mb-4">
+                      {showNoteInput ? (
+                        <NoteInput
+                          jobId={realJobId}
+                          onNoteAdded={() => {
+                            fetchJobLogs(realJobId)
+                            setShowNoteInput(false)
+                          }}
+                          onCancel={() => setShowNoteInput(false)}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowNoteInput(true)}
+                          className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-gray-300 text-sm font-medium text-gray-600 hover:border-gray-400 hover:bg-gray-50"
+                        >
+                          <PlusIcon className="h-4 w-4" />
+                          {t('app.jobView.addLogNote')}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {logsLoading ? (
+                    <div className="flex justify-center py-6">
+                      <div className="h-4 w-4 animate-spin rounded-full border-2 border-gray-300 border-t-gray-900" />
+                    </div>
+                  ) : jobLogs.length > 0 ? (
+                    <ol className="relative space-y-3 pl-5 before:absolute before:bottom-2 before:left-[5px] before:top-2 before:w-px before:bg-gray-200">
+                      {jobLogs.map((log) => {
+                        const mainText =
+                          log.note_content ||
+                          log.description ||
+                          (log.notification_subject ? `${t('app.jobView.notificationPrefix', 'Notification')}: ${log.notification_subject}` : null) ||
+                          (log.notification_email ? t('app.jobView.notificationSent', 'Notification sent') : null) ||
+                          t('app.jobView.update', 'Update')
+                        const isInvoiceLog = log.action === 'invoice-draft' || log.action === 'invoice-sent'
+                        const isMaterializedLog = log.action === 'materialized'
+                        let invoiceIdFromDescription: number | null = null
+                        if (isInvoiceLog && typeof log.description === 'string') {
+                          const match = log.description.match(/\/invoices\/(\d+)/)
+                          if (match) {
+                            const parsed = parseInt(match[1], 10)
+                            if (Number.isFinite(parsed)) invoiceIdFromDescription = parsed
+                          }
+                        }
+                        const subId = typeof cj?.recurring_job_id === 'number' ? cj.recurring_job_id : null
+                        const clientIdForSub = typeof cj?.client_id === 'number' ? cj.client_id : null
+                        const baseText = isMaterializedLog
+                          ? t('app.jobView.createdBySubscription', 'Created by subscription')
+                          : isInvoiceLog
+                            ? log.action === 'invoice-draft'
+                              ? t('app.jobView.invoiceDraftCreated', 'Invoice draft created')
+                              : t('app.jobView.invoiceSent', 'Invoice sent')
+                            : mainText
+                        const hasMessage =
+                          !log.description && !log.note_content && (log.notification_message || log.notification_email || log.notification_subject)
+                        const expanded = expandedLogIds.has(log.id)
+                        return (
+                          <li key={log.id} className="relative">
+                            <span
+                              className={`absolute -left-5 top-2 h-[11px] w-[11px] rounded-full ring-[3px] ring-white ${
+                                log.note_content ? 'bg-amber-400' : 'bg-gray-900'
+                              }`}
+                            />
+                            <div className="rounded-lg bg-gray-50 px-3 py-2.5 ring-1 ring-inset ring-gray-200/70">
+                              <div className="text-[11px] tabular-nums text-gray-400">
+                                {formatLogWhen(log.created_at)}
+                                {getUserDisplayName(log) && ` · ${getUserDisplayName(log)}`}
+                              </div>
+                              <div className="mt-0.5 whitespace-pre-wrap text-sm leading-relaxed text-gray-800">
+                                {baseText}
+                                {isMaterializedLog && subId != null && clientIdForSub != null && (
+                                  <>
+                                    {' '}
                                     <button
                                       type="button"
                                       onClick={() => router.push(`/clients/${clientIdForSub}?tab=subscriptions`)}
-                                      className="text-accent-600 underline font-semibold"
+                                      className="font-semibold text-gray-900 underline"
                                     >
-                                      View subscription
+                                      {t('app.jobView.viewSubscription', 'View subscription')}
                                     </button>
-                                  )}
-                                </>
-                              )}
-                              {isInvoiceLog && invoiceIdFromDescription && (
-                                <>
-                                  {' '}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      const slug = companySlugFromRoute || ''
-                                      if (slug) {
-                                        router.push(`/${slug}/invoices/${invoiceIdFromDescription}`)
-                                      } else {
-                                        router.push(`/invoices/${invoiceIdFromDescription}`)
-                                      }
-                                    }}
-                                    className="text-accent-600 underline font-semibold"
-                                  >
-                                    Open invoice
-                                  </button>
-                                </>
-                              )}
-                            </div>
-                            {!log.description && !log.note_content && (log.notification_message || log.notification_email || log.notification_subject) && (
-                              <div
-                                className="mt-2 text-xs text-gray-600 space-y-1 cursor-pointer select-none"
-                                onClick={() => setExpandedLogIds((prev) => {
-                                  const next = new Set(prev)
-                                  if (next.has(log.id)) next.delete(log.id)
-                                  else next.add(log.id)
-                                  return next
-                                })}
-                              >
-                                {log.notification_email && <div><span className="text-gray-400">To:</span> {log.notification_email}</div>}
-                                {log.notification_subject && <div><span className="text-gray-400">Subject:</span> {log.notification_subject}</div>}
-                                {log.notification_message && (
-                                  <div
-                                    className={`relative overflow-hidden whitespace-pre-wrap rounded bg-gray-50 p-2 border border-gray-100 ${expandedLogIds.has(log.id) ? '' : 'max-h-[130px]'}`}
-                                    style={expandedLogIds.has(log.id) ? {} : { maskImage: 'linear-gradient(to bottom, black 0%, black 75%, transparent 100%)', WebkitMaskImage: 'linear-gradient(to bottom, black 0%, black 75%, transparent 100%)' }}
-                                  >
-                                    {log.notification_message}
-                                    {!expandedLogIds.has(log.id) && (
-                                      <div className="absolute bottom-0 left-0 right-0 h-12 bg-gradient-to-t from-gray-50 to-transparent pointer-events-none" />
-                                    )}
-                                  </div>
+                                  </>
                                 )}
-                                {!expandedLogIds.has(log.id) && (log.notification_message || log.notification_subject) && (
-                                  <div className="text-[10px] text-gray-400 mt-0.5">Click to show full message</div>
+                                {isInvoiceLog && invoiceIdFromDescription && (
+                                  <>
+                                    {' '}
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        router.push(
+                                          companySlugFromRoute
+                                            ? `/${companySlugFromRoute}/invoices/${invoiceIdFromDescription}`
+                                            : `/invoices/${invoiceIdFromDescription}`,
+                                        )
+                                      }
+                                      className="font-semibold text-gray-900 underline"
+                                    >
+                                      {t('app.jobView.openInvoice', 'Open invoice')}
+                                    </button>
+                                  </>
                                 )}
                               </div>
-                            )}
-                          </div>
-                        </div>
-                      )
-                    })}
-                  </div>
-                ) : (
-                  <div>
-                    <div className="text-sm text-gray-500">{t('app.jobView.noTimeline')}</div>
-                  </div>
-                )}
-                {parseJobId(currentJob?.id) != null && !isProjectedJob && !isLocked && (
-                  <div className="mt-4 pt-4 border-t border-dashed border-slate-300">
-                    {showNoteInput ? (
-                      <NoteInput
-                        jobId={parseJobId(currentJob.id)!}
-                        onNoteAdded={() => {
-                          fetchJobLogs(parseJobId(currentJob.id)!)
-                          setShowNoteInput(false)
-                        }}
-                        onCancel={() => setShowNoteInput(false)}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setShowNoteInput(true)}
-                        className="text-xs font-medium text-primary-800/80 hover:text-primary-950"
-                      >
-                        {t('app.jobView.addLogNote')}
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-                )}
+                              {hasMessage && (
+                                <button
+                                  type="button"
+                                  className="mt-2 block w-full space-y-1 text-left text-xs text-gray-600"
+                                  onClick={() =>
+                                    setExpandedLogIds((prev) => {
+                                      const next = new Set(prev)
+                                      if (next.has(log.id)) next.delete(log.id)
+                                      else next.add(log.id)
+                                      return next
+                                    })
+                                  }
+                                >
+                                  {log.notification_email && (
+                                    <span className="block">
+                                      <span className="text-gray-400">{t('app.jobView.toLabel', 'To')}:</span> {log.notification_email}
+                                    </span>
+                                  )}
+                                  {log.notification_subject && (
+                                    <span className="block">
+                                      <span className="text-gray-400">{t('app.modal.subject', 'Subject')}:</span> {log.notification_subject}
+                                    </span>
+                                  )}
+                                  {log.notification_message && (
+                                    <span
+                                      className={`relative block overflow-hidden whitespace-pre-wrap rounded-md bg-white p-2 ring-1 ring-inset ring-gray-200 ${expanded ? '' : 'max-h-[110px]'}`}
+                                      style={
+                                        expanded
+                                          ? undefined
+                                          : {
+                                              maskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+                                              WebkitMaskImage: 'linear-gradient(to bottom, black 70%, transparent 100%)',
+                                            }
+                                      }
+                                    >
+                                      {log.notification_message}
+                                    </span>
+                                  )}
+                                  {!expanded && log.notification_message && (
+                                    <span className="block text-[11px] font-medium text-gray-500">{t('app.jobView.showFullMessage', 'Show full message')}</span>
+                                  )}
+                                </button>
+                              )}
+                            </div>
+                          </li>
+                        )
+                      })}
+                    </ol>
+                  ) : (
+                    <p className="py-4 text-center text-sm text-gray-500">{t('app.jobView.noTimeline')}</p>
+                  )}
+                </div>
+              )}
 
-              </div>
-
-            </>
-          ) : (
-            <div className="text-center text-gray-500 py-8">
-              Failed to load job details
-            </div>
-          )}
-          </div>
-        </div>
-
-        {/* Footer */}
-        <div className="border-t border-gray-200 bg-page px-5 py-2.5 text-[11px] text-gray-500 flex items-center justify-between gap-2 flex-wrap">
-          <span>
-            <span className="font-medium text-gray-700">ID:</span>{' '}
-            {parseJobId(currentJob?.id) ?? '--'}
-          </span>
-          <div className="flex items-center gap-2 flex-wrap justify-end min-w-0">
-            {parseJobId(currentJob?.id) != null &&
-              !isProjectedJob &&
-              automationBadges?.pending &&
-              automationBadges.pending.length > 0 && (
-                <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                  {(() => {
-                    void automationBadgeTick
-                    const soon = t('app.jobView.automationSoon')
-                    const jobId = parseJobId(currentJob?.id)!
-                    return automationBadges.pending.map((b) => {
-                      const sendAtMs = Date.parse(b.sendAt)
-                      const adjNow = Date.now() + clockOffsetMs
-                      const ms = sendAtMs - adjNow
-                      const label =
-                        !Number.isFinite(sendAtMs) || !Number.isFinite(ms) || ms <= 0
-                          ? soon
-                          : formatAutomationEta(ms, soon)
-                      const channel = automationChannelFromKey(b.key)
-                      const title =
-                        b.key === 'email_job_created'
-                          ? t('app.jobView.automationBookingTitle')
-                          : b.key === 'email_job_reminder'
-                            ? t('app.jobView.automationReminderTitle')
+              {realJobId != null && !isProjectedJob && automationBadges?.pending && automationBadges.pending.length > 0 && (
+                <div className="mt-6">
+                  <p className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-gray-400">
+                    {t('app.jobView.scheduledMessages', 'Scheduled messages')}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(() => {
+                      void automationBadgeTick
+                      const soon = t('app.jobView.automationSoon')
+                      return automationBadges.pending.map((b) => {
+                        const sendAtMs = Date.parse(b.sendAt)
+                        const ms = sendAtMs - (Date.now() + clockOffsetMs)
+                        const label = !Number.isFinite(sendAtMs) || !Number.isFinite(ms) || ms <= 0 ? soon : formatAutomationEta(ms, soon)
+                        const channel = automationChannelFromKey(b.key)
+                        const title =
+                          b.key === 'email_job_created'
+                            ? t('app.jobView.automationBookingTitle')
                             : b.key === 'sms_on_the_way'
                               ? t('app.automation.smsOnTheWay', 'On the way SMS')
                               : b.key === 'sms_day_before'
                                 ? t('app.automation.smsDayBefore', 'Day-before SMS')
                                 : t('app.jobView.automationReminderTitle')
-                      const desc =
-                        b.key === 'email_job_created'
-                          ? t('app.jobView.automationBookingDesc')
-                          : b.key === 'email_job_reminder'
-                            ? t('app.jobView.automationReminderDesc')
+                        const desc =
+                          b.key === 'email_job_created'
+                            ? t('app.jobView.automationBookingDesc')
                             : b.key === 'sms_on_the_way'
                               ? t('app.automation.smsOnTheWayDesc', 'Automated SMS when the technician is on the way.')
                               : b.key === 'sms_day_before'
                                 ? t('app.automation.smsDayBeforeDesc', 'Automated SMS reminder before the visit.')
                                 : t('app.jobView.automationReminderDesc')
-                      const sendAtFormatted = Number.isFinite(sendAtMs)
-                        ? new Date(sendAtMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) +
-                          ' · ' +
-                          new Date(sendAtMs).toLocaleDateString([], { day: 'numeric', month: 'short' })
-                        : ''
-                      return (
-                        <AutomationBadgePopover
-                          key={b.key}
-                          label={label}
-                          title={title}
-                          desc={desc}
-                          sendAtFormatted={sendAtFormatted}
-                          automationKey={b.key}
-                          jobId={jobId}
-                          channel={channel}
-                          sendAtLabel={t('app.jobView.automationSendingAt')}
-                          cancelLabel={t('app.jobView.automationCancelSend')}
-                          cancellingLabel={t('app.jobView.automationCancelling')}
-                          onCancelled={() => {
-                            setAutomationBadges((prev) =>
-                              prev
-                                ? { ...prev, pending: prev.pending.filter((p) => p.key !== b.key) }
-                                : prev
-                            )
-                          }}
-                        />
-                      )
-                    })
-                  })()}
+                        const sendAtFormatted = Number.isFinite(sendAtMs)
+                          ? `${new Date(sendAtMs).toLocaleTimeString(dateLocale, { hour: '2-digit', minute: '2-digit' })} · ${new Date(sendAtMs).toLocaleDateString(dateLocale, { day: 'numeric', month: 'short' })}`
+                          : ''
+                        return (
+                          <AutomationBadgePopover
+                            key={b.key}
+                            label={label}
+                            title={title}
+                            desc={desc}
+                            sendAtFormatted={sendAtFormatted}
+                            automationKey={b.key}
+                            jobId={realJobId}
+                            channel={channel}
+                            sendAtLabel={t('app.jobView.automationSendingAt')}
+                            cancelLabel={t('app.jobView.automationCancelSend')}
+                            cancellingLabel={t('app.jobView.automationCancelling')}
+                            onCancelled={() => {
+                              setAutomationBadges((prev) => (prev ? { ...prev, pending: prev.pending.filter((p) => p.key !== b.key) } : prev))
+                            }}
+                          />
+                        )
+                      })
+                    })()}
+                  </div>
                 </div>
               )}
-            {isProjectedJob && (
-              <span className="text-accent-700 shrink-0 inline-flex items-center gap-1 font-semibold">
-                <SparklesIcon className="w-3 h-3" />
-                {t('app.jobView.fromSubscription', 'From a subscription')}
-              </span>
-            )}
-          </div>
+
+              {realJobId != null && (
+                <p className="mt-8 text-center text-[11px] tabular-nums text-gray-400">
+                  {t('app.jobView.jobNumber', 'Job #{id}').replace('{id}', String(realJobId))}
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="py-10 text-center text-sm text-gray-500">{t('app.jobView.failedToLoad', 'Failed to load job details')}</div>
+          )}
         </div>
+
+        {cj && primaryAction && (
+          <div className="border-t border-gray-100 bg-white px-4 pb-[calc(0.75rem+var(--app-safe-bottom))] pt-3 sm:px-5">
+            <button
+              type="button"
+              onClick={runPrimaryAction}
+              disabled={primaryActionBusy}
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-lg bg-[#193434] text-[15px] font-semibold text-white transition-colors hover:bg-[#244444] active:bg-[#0f2424] disabled:opacity-60"
+            >
+              {primaryAction.kind === 'complete' && !primaryActionBusy && <CheckIcon className="h-5 w-5" strokeWidth={2.25} />}
+              {primaryActionBusy && primaryAction.kind === 'complete' ? t('app.jobView.action.completing', 'Completing…') : primaryAction.label}
+              {primaryAction.kind !== 'complete' && <ArrowRightIcon className="h-4 w-4" />}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Move Job Confirmation Modal (Unified) */}
       <ConfirmModal
-        isOpen={showMoveModal && !!(jobDetails || job)}
+        isOpen={showMoveModal && !!cj}
         onClose={() => {
           setShowMoveModal(false)
           setPendingNewDate(null)
         }}
         onConfirm={handleConfirmMove}
-        title="Move Job"
-        description="Select a new date for this job"
-        confirmLabel="Save"
+        title={t('app.jobView.moveTitle', 'Move to another day')}
+        confirmLabel={t('app.jobView.moveConfirm', 'Move job')}
         enableNotification={true}
-        defaultEmail={clientContact?.email || ((jobDetails || job) ? ((jobDetails || job) as any).client_email || ((jobDetails || job) as any).email || ((jobDetails || job) as any).client_billing_email || ((jobDetails || job) as any).client_personal_email || '' : '')}
+        syncKey={moveTemplate.subject + '|' + moveTemplate.message}
+        defaultEmail={clientEmail || cj?.client_billing_email || cj?.client_personal_email || ''}
         defaultSubject={moveTemplate.subject || (() => {
-          if (!(jobDetails || job)) return 'Appointment Date Changed'
-          const oldDate = new Date(((jobDetails || job) as any).scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-          const newDate = new Date((pendingNewDate || ((jobDetails || job) as any).scheduled_date) + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          if (!cj) return 'Appointment Date Changed'
+          const oldDate = new Date(cj.scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          const newDate = new Date((pendingNewDate || cj.scheduled_date) + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
           return `Appointment date updated (${oldDate} → ${newDate})`
         })()}
         defaultMessage={moveTemplate.message || (() => {
-          if (!(jobDetails || job)) return ''
-          const oldDate = new Date(((jobDetails || job) as any).scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-          const newDate = new Date((pendingNewDate || ((jobDetails || job) as any).scheduled_date) + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-          let userName = 'Our team'
-          try {
-            const u = JSON.parse(localStorage.getItem('user') || '{}')
-            if (u.firstName && u.lastName) userName = `${u.firstName} ${u.lastName}`
-          } catch {}
-          const j = (jobDetails || job) as any
-          const name = `${clientFirstNameFromJob(j)} ${clientLastNameFromJob(j)}`.trim() || 'there'
-          const company = (j.company_name && String(j.company_name).trim()) || 'Our team'
+          if (!cj) return ''
+          const oldDate = new Date(cj.scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          const newDate = new Date((pendingNewDate || cj.scheduled_date) + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
+          const name = `${clientFirstNameFromJob(cj)} ${clientLastNameFromJob(cj)}`.trim() || 'there'
+          const company = (cj.company_name && String(cj.company_name).trim()) || 'Our team'
           return `Dear ${name},
 
 Your appointment with ${company} has been rescheduled.
@@ -3849,142 +3799,89 @@ Best regards,
 ${company}`
         })()}
       >
-        {(jobDetails || job) && (
-          <div className="space-y-3">
-            <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-4">
-              {/* Old date (read-only) */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1.5">Old date</label>
+        {cj && (() => {
+          const fromDay = scheduledDay
+          const toDay = (pendingNewDate || fromDay).slice(0, 10)
+          const longDay = (d: string) =>
+            d ? new Date(`${d}T00:00:00`).toLocaleDateString(dateLocale, { weekday: 'short', day: 'numeric', month: 'short' }) : '—'
+          const shift = (days: number) => {
+            const d = new Date(`${fromDay || new Date().toISOString().slice(0, 10)}T00:00:00`)
+            d.setDate(d.getDate() + days)
+            return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+          }
+          const options: Array<{ label: string; value: string }> = [
+            { label: t('app.jobView.shiftDay', '+1 day'), value: shift(1) },
+            { label: t('app.jobView.shiftWeek', '+1 week'), value: shift(7) },
+            { label: t('app.jobView.shiftTwoWeeks', '+2 weeks'), value: shift(14) },
+            { label: t('app.jobView.shiftBack', '−1 day'), value: shift(-1) },
+          ]
+          return (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 rounded-lg bg-gray-50 px-3 py-3 ring-1 ring-inset ring-gray-200/70">
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t('app.jobView.fromLabel', 'From')}</div>
+                  <div className="truncate text-sm font-medium text-gray-500 line-through decoration-gray-300">{longDay(fromDay)}</div>
+                </div>
+                <ArrowRightIcon className="h-4 w-4 flex-shrink-0 text-gray-400" />
+                <div className="min-w-0 flex-1">
+                  <div className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{t('app.jobView.toLabelDate', 'To')}</div>
+                  <div className="truncate text-sm font-semibold text-gray-900">{longDay(toDay)}</div>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {options.map((o) => (
+                  <button
+                    key={o.label}
+                    type="button"
+                    onClick={() => void handleDateChange(o.value)}
+                    className={`rounded-md border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      toDay === o.value ? 'border-gray-900 bg-gray-900 text-white' : 'border-gray-200 text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    {o.label}
+                  </button>
+                ))}
+              </div>
+              <label className="block">
+                <span className="mb-1.5 block text-xs font-medium text-gray-600">{t('app.jobView.pickDate', 'Pick a date')}</span>
                 <input
                   type="date"
-                  value={((jobDetails || job) as any).scheduled_date || ''}
-                  disabled
-                  className="w-full px-3 py-2 border border-gray-200 rounded text-sm bg-gray-100 text-gray-500 cursor-not-allowed"
-                />
-              </div>
-
-              {/* Arrow */}
-              <div className="pb-2 flex items-center justify-center text-gray-400">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7l5 5m0 0l-5 5m5-5H6" />
-                </svg>
-              </div>
-
-              {/* New date (editable) */}
-              <div>
-                <label className="block text-xs text-gray-500 mb-1.5">New date</label>
-                <input
-                  type="date"
-                  value={pendingNewDate || ((jobDetails || job) as any).scheduled_date || ''}
-                  onChange={async (e) => {
-                    setPendingNewDate(e.target.value)
-                    // Update template with new date
-                    if ((jobDetails || job) && e.target.value) {
-                      const jobData = jobDetails || job
-                      const oldDate = new Date((jobData as any).scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                      const newDate = new Date(e.target.value + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
-                      
-                      let userName = 'Our team'
-                      try {
-                        const u = JSON.parse(localStorage.getItem('user') || '{}')
-                        if (u.first_name && u.last_name) {
-                          userName = `${u.first_name} ${u.last_name}`
-                        } else if (u.firstName && u.lastName) {
-                          userName = `${u.firstName} ${u.lastName}`
-                        }
-                      } catch {}
-                      
-                      const tf = (jobData as any).scheduled_time_from ? String((jobData as any).scheduled_time_from).substring(0, 5) : ''
-                      const tt = (jobData as any).scheduled_time_to ? String((jobData as any).scheduled_time_to).substring(0, 5) : ''
-                      const template = await getEmailTemplate('change_date', {
-                        clientName: `${clientFirstNameFromJob(jobData)} ${clientLastNameFromJob(jobData)}`.trim() || 'Customer',
-                        clientFirstName: clientFirstNameFromJob(jobData),
-                        clientLastName: clientLastNameFromJob(jobData),
-                        jobDate: oldDate,
-                        jobOldDate: oldDate,
-                        jobNewDate: newDate,
-                        jobTimeFrom: tf,
-                        jobTimeTo: tt,
-                        jobTimeRange: tf && tt ? `${tf} - ${tt}` : tf || tt || '',
-                        userName: userName,
-                        companyName: (jobData as any).company_name || ''
-                      })
-                      
-                      setMoveTemplate(template)
-                    }
+                  value={toDay}
+                  onChange={(e) => {
+                    if (e.target.value) void handleDateChange(e.target.value)
                   }}
-                  className="w-full px-3 py-2 border border-gray-200 rounded text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
+                  className="h-11 w-full rounded-lg border border-gray-200 bg-white px-3 text-base text-gray-900 focus:border-gray-400 focus:outline-none sm:text-sm"
                 />
-              </div>
+              </label>
             </div>
-          </div>
-        )}
+          )
+        })()}
       </ConfirmModal>
 
-      {/* Cancel Job Modal */}
       <ConfirmModal
         isOpen={showDeleteModal}
         onClose={() => setShowDeleteModal(false)}
-        onConfirm={handleConfirmDelete}
-        title="Cancel Job"
-        description="You are about to cancel this job:"
-        confirmLabel={isDeleting ? 'Cancelling...' : 'Cancel job'}
-        cancelLabel="Cancel"
-        enableNotification={true}
+        onConfirm={() => void confirmDeleteJob()}
+        title={t('app.jobView.deleteTitle', 'Delete job')}
+        confirmLabel={t('app.jobView.deleteConfirm', 'Delete job')}
+        cancelLabel={t('app.jobView.keepJob', 'Keep job')}
+        tone="danger"
+        enableNotification={false}
         isSubmitting={isDeleting}
-        defaultMessage={cancelTemplate.message || (() => {
-          if (!currentJob) return ''
-          const name = `${clientFirstNameFromJob(currentJob)} ${clientLastNameFromJob(currentJob)}`.trim() || 'customer'
-          const date = currentJob.scheduled_date
-            ? new Date(currentJob.scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric'
-              })
-            : ''
-          return `Dear ${name},
-
-We wanted to let you know that your appointment${date ? ` on ${date}` : ''} has been cancelled.
-
-If you have any questions or would like to reschedule, please contact us.
-
-Best regards,
-Our team`
-        })()}
-        defaultSubject={cancelTemplate.subject || (() => {
-          if (!currentJob) return 'Appointment cancelled'
-          const date = currentJob.scheduled_date
-            ? new Date(currentJob.scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', {
-                day: '2-digit',
-                month: '2-digit',
-                year: 'numeric'
-              })
-            : ''
-          return date ? `Your appointment on ${date} has been cancelled` : 'Your appointment has been cancelled'
-        })()}
       >
-        <div className="space-y-2">
-          <p className="text-sm text-gray-700">
-            <span className="font-medium">You are about to remove this job:</span>
-          </p>
-          <p className="text-xs text-gray-500">
-            {currentJob && (
-              <>
-                {currentJob.first_name} {currentJob.last_name} •{' '}
-                {currentJob.scheduled_date
-                  ? new Date(currentJob.scheduled_date + 'T00:00:00').toLocaleDateString('en-GB', {
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric'
-                    })
-                  : 'No date'}
-              </>
-            )}
-          </p>
+        <div className="rounded-lg bg-gray-50 px-3 py-2.5 ring-1 ring-inset ring-gray-200/70">
+          <div className="text-sm font-semibold text-gray-900">{clientName}</div>
+          <div className="text-xs text-gray-500">
+            {scheduledDay
+              ? new Date(`${scheduledDay}T00:00:00`).toLocaleDateString(dateLocale, { weekday: 'long', day: 'numeric', month: 'long' })
+              : t('app.jobView.noDate')}
+          </div>
         </div>
+        <p className="text-sm text-gray-600">
+          {t('app.jobView.deleteDesc', 'It is removed from the schedule and route planning. The client is not notified.')}
+        </p>
       </ConfirmModal>
 
-      {/* Time Change Modal */}
       <ConfirmModal
         isOpen={showTimeModal}
         onClose={() => {
@@ -3992,25 +3889,25 @@ Our team`
           setTimeTemplate({ subject: '', message: '' })
         }}
         onConfirm={handleConfirmTime}
-        title="Change Time"
-        description="Update the scheduled time for this job"
-        confirmLabel="Save"
+        title={t('app.jobView.timeTitle', 'Agreed time')}
+        description={t('app.jobView.timeDesc', 'The time you promised the client. Leave empty if any time works.')}
+        confirmLabel={t('app.common.save', 'Save')}
         syncKey={timeTemplate.subject + '|' + timeTemplate.message}
-        defaultEmail={clientContact?.email || (jobDetails || job as any)?.client_email || (jobDetails || job as any)?.email || ''}
+        defaultEmail={clientEmail}
         defaultSubject={timeTemplate.subject || (() => {
-          const oldRange = formatTimeRange((jobDetails || job)?.scheduled_time_from, (jobDetails || job)?.scheduled_time_to) || 'Not set'
-          const newRange = (pendingTimeFrom && pendingTimeTo ? `${pendingTimeFrom} - ${pendingTimeTo}` : (pendingTimeFrom || pendingTimeTo || 'Not set'))
+          const oldRange = formatTimeRange(cj?.scheduled_time_from, cj?.scheduled_time_to) || 'Not set'
+          const newRange = pendingTimeFrom && pendingTimeTo ? `${pendingTimeFrom} - ${pendingTimeTo}` : pendingTimeFrom || pendingTimeTo || 'Not set'
           return `Appointment time updated (${oldRange} → ${newRange})`
         })()}
         defaultMessage={timeTemplate.message || (() => {
-          const oldRange = formatTimeRange((jobDetails || job)?.scheduled_time_from, (jobDetails || job)?.scheduled_time_to) || 'Not set'
-          const newRange = (pendingTimeFrom && pendingTimeTo ? `${pendingTimeFrom} - ${pendingTimeTo}` : (pendingTimeFrom || pendingTimeTo || 'Not set'))
+          const oldRange = formatTimeRange(cj?.scheduled_time_from, cj?.scheduled_time_to) || 'Not set'
+          const newRange = pendingTimeFrom && pendingTimeTo ? `${pendingTimeFrom} - ${pendingTimeTo}` : pendingTimeFrom || pendingTimeTo || 'Not set'
           let userName = 'Our team'
           try {
             const u = JSON.parse(localStorage.getItem('user') || '{}')
             if (u.firstName && u.lastName) userName = `${u.firstName} ${u.lastName}`
           } catch {}
-          const clientFirst = clientFirstNameFromJob(jobDetails || job) || 'there'
+          const clientFirst = clientFirstNameFromJob(cj) || 'there'
           return `Dear ${clientFirst},
 
 I wanted to let you know that the time of your appointment has been updated.
@@ -4025,75 +3922,83 @@ ${userName}`
         })()}
       >
         <div className="space-y-3">
-          <div className="flex items-center space-x-1 bg-gray-100 rounded p-0.5">
-            <button
-              type="button"
-              onClick={async () => { 
-                setIsTimeRangeEdit(false)
-                setPendingTimeTo('')
-                // Update template when switching to single time
-                if (jobDetails || job) {
-                  await updateTimeTemplate(pendingTimeFrom, '', false)
-                }
-              }}
-              className={`flex-1 py-1.5 px-3 text-xs font-medium rounded transition-colors duration-150 ease-out ${!isTimeRangeEdit ? 'bg-white text-gray-900' : 'text-gray-600 hover:text-gray-900'}`}
-            >
-              Single Time
-            </button>
-            <button
-              type="button"
-              onClick={async () => { 
-                setIsTimeRangeEdit(true)
-                if (!pendingTimeTo && pendingTimeFrom) setPendingTimeTo(pendingTimeFrom)
-                // Update template when switching to time range
-                if (jobDetails || job) {
-                  await updateTimeTemplate(pendingTimeFrom, pendingTimeTo || pendingTimeFrom, true)
-                }
-              }}
-              className={`flex-1 py-1.5 px-3 text-xs font-medium rounded transition-colors duration-150 ease-out ${isTimeRangeEdit ? 'bg-white text-gray-900' : 'text-gray-600 hover:text-gray-900'}`}
-            >
-              Time Range
-            </button>
+          {routeArrivalEst && (
+            <div className="flex items-center gap-2 rounded-lg bg-gray-50 px-3 py-2 text-xs text-gray-600 ring-1 ring-inset ring-gray-200/70">
+              <ClockIcon className="h-4 w-4 flex-shrink-0 text-gray-400" />
+              {t('app.jobView.routeEstimateHint', 'Route estimate: arrives ~{time}').replace('{time}', routeArrivalEst)}
+            </div>
+          )}
+          <div className="grid grid-cols-2 gap-1 rounded-lg bg-gray-100 p-1">
+            {[false, true].map((range) => (
+              <button
+                key={String(range)}
+                type="button"
+                onClick={async () => {
+                  if (range === isTimeRangeEdit) return
+                  setIsTimeRangeEdit(range)
+                  if (range) {
+                    if (!pendingTimeTo && pendingTimeFrom) setPendingTimeTo(pendingTimeFrom)
+                    if (cj) await updateTimeTemplate(pendingTimeFrom, pendingTimeTo || pendingTimeFrom, true)
+                  } else {
+                    setPendingTimeTo('')
+                    if (cj) await updateTimeTemplate(pendingTimeFrom, '', false)
+                  }
+                }}
+                className={`h-9 rounded-md text-sm font-medium transition-colors ${
+                  isTimeRangeEdit === range ? 'bg-white text-gray-900 shadow-sm' : 'text-gray-600 hover:text-gray-900'
+                }`}
+              >
+                {range ? t('app.jobView.timeWindow', 'Time window') : t('app.jobView.exactTime', 'Exact time')}
+              </button>
+            ))}
           </div>
-
           {!isTimeRangeEdit ? (
             <TimePicker
-              label="Time"
+              label={t('app.jobView.timeLabelShort', 'Time')}
               value={pendingTimeFrom}
               onChange={async (val) => {
                 setPendingTimeFrom(val)
-                if (jobDetails || job) await updateTimeTemplate(val, pendingTimeTo, false)
+                if (cj) await updateTimeTemplate(val, pendingTimeTo, false)
               }}
-              placeholder="e.g. 09:00"
             />
           ) : (
-            <div className="space-y-3">
+            <div className="grid grid-cols-2 gap-3">
               <TimePicker
-                label="From"
+                label={t('app.jobView.fromLabel', 'From')}
                 value={pendingTimeFrom}
                 onChange={async (val) => {
                   setPendingTimeFrom(val)
-                  if (jobDetails || job) await updateTimeTemplate(val, pendingTimeTo, true)
+                  if (cj) await updateTimeTemplate(val, pendingTimeTo, true)
                 }}
-                placeholder="e.g. 09:00"
               />
               <TimePicker
-                label="To"
+                label={t('app.jobView.toLabelDate', 'To')}
                 value={pendingTimeTo}
                 onChange={async (val) => {
                   setPendingTimeTo(val)
-                  if (jobDetails || job) await updateTimeTemplate(pendingTimeFrom, val, true)
+                  if (cj) await updateTimeTemplate(pendingTimeFrom, val, true)
                 }}
                 disabled={!pendingTimeFrom}
                 minTime={pendingTimeFrom}
-                placeholder="e.g. 17:00"
               />
             </div>
+          )}
+          {(pendingTimeFrom || pendingTimeTo) && (
+            <button
+              type="button"
+              onClick={async () => {
+                setPendingTimeFrom('')
+                setPendingTimeTo('')
+                if (cj) await updateTimeTemplate('', '', isTimeRangeEdit)
+              }}
+              className="text-xs font-medium text-gray-500 underline hover:text-gray-800"
+            >
+              {t('app.jobView.clearTime', 'Remove agreed time')}
+            </button>
           )}
         </div>
       </ConfirmModal>
 
-      {/* Assignee Change Modal */}
       <ConfirmModal
         isOpen={showAssigneeModal}
         onClose={() => {
@@ -4101,12 +4006,13 @@ ${userName}`
           setAssigneeTemplate({ subject: '', message: '' })
         }}
         onConfirm={handleConfirmAssignee}
-        title="Change Assigned User"
-        description="Select another user to assign this job"
-        confirmLabel="Save"
+        title={t('app.jobView.assigneeTitle', 'Team member')}
+        confirmLabel={t('app.common.save', 'Save')}
+        syncKey={assigneeTemplate.subject + '|' + assigneeTemplate.message}
+        defaultEmail={clientEmail}
         defaultSubject={assigneeTemplate.subject || (() => {
-          const oldPerson = `${(jobDetails || job)?.assigned_user_first_name || ''} ${(jobDetails || job)?.assigned_user_last_name || ''}`.trim() || 'our team member'
-          const sel = users.find(u => u.id === pendingAssignee)
+          const oldPerson = `${cj?.assigned_user_first_name || ''} ${cj?.assigned_user_last_name || ''}`.trim() || 'our team member'
+          const sel = users.find((u) => u.id === pendingAssignee)
           const newPerson = sel ? `${sel.first_name} ${sel.last_name}` : 'another team member'
           return `Appointment will be handled by ${newPerson} (was ${oldPerson})`
         })()}
@@ -4116,10 +4022,10 @@ ${userName}`
             const u = JSON.parse(localStorage.getItem('user') || '{}')
             if (u.firstName && u.lastName) currentUserName = `${u.firstName} ${u.lastName}`
           } catch {}
-          const oldPerson = `${(jobDetails || job)?.assigned_user_first_name || ''} ${(jobDetails || job)?.assigned_user_last_name || ''}`.trim() || 'our team member'
-          const sel = users.find(u => u.id === pendingAssignee)
+          const oldPerson = `${cj?.assigned_user_first_name || ''} ${cj?.assigned_user_last_name || ''}`.trim() || 'our team member'
+          const sel = users.find((u) => u.id === pendingAssignee)
           const newPerson = sel ? `${sel.first_name} ${sel.last_name}` : 'another team member'
-          return `Dear ${(jobDetails || job)?.first_name || 'customer'},
+          return `Dear ${cj?.first_name || 'customer'},
 
 I wanted to inform you that your appointment will be handled by a different team member.
 
@@ -4132,72 +4038,56 @@ Kind regards,
 ${currentUserName}`
         })()}
       >
-        <div>
-          <label className="block text-xs text-gray-500 mb-1.5">User</label>
-          <select
-            value={pendingAssignee}
-            onChange={async (e) => {
-              const newAssigneeId = e.target.value ? parseInt(e.target.value) : ''
-              setPendingAssignee(newAssigneeId)
-              
-              // Update template with new employee name
-              if (newAssigneeId && (jobDetails || job)) {
-                const jobData = jobDetails || job
-                const oldEmployeeName = (jobData as any).assigned_user_first_name && (jobData as any).assigned_user_last_name
-                  ? `${(jobData as any).assigned_user_first_name} ${(jobData as any).assigned_user_last_name}`
-                  : 'our team member'
-                const sel = users.find(u => u.id === newAssigneeId)
-                const newEmployeeName = sel ? `${sel.first_name} ${sel.last_name}` : 'another team member'
-                
-                let userName = 'Our team'
-                try {
-                  const u = JSON.parse(localStorage.getItem('user') || '{}')
-                  if (u.first_name && u.last_name) {
-                    userName = `${u.first_name} ${u.last_name}`
-                  } else if (u.firstName && u.lastName) {
-                    userName = `${u.firstName} ${u.lastName}`
-                  }
-                } catch {}
-                
-                const template = await getEmailTemplate('change_employee', {
-                  clientName: `${clientFirstNameFromJob(jobData)} ${clientLastNameFromJob(jobData)}`.trim() || 'Customer',
-                  clientFirstName: clientFirstNameFromJob(jobData),
-                  clientLastName: clientLastNameFromJob(jobData),
-                  employeeName: newEmployeeName,
-                  employeeOldName: oldEmployeeName,
-                  employeeNewName: newEmployeeName,
-                  userName: userName,
-                  companyName: (jobData as any).company_name || ''
-                })
-                
-                setAssigneeTemplate(template)
-              }
-            }}
-            className="w-full px-3 py-2 border border-gray-200 rounded text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500"
-          >
-            <option value="">Select a user...</option>
-            {users.map(u => (
-              <option key={u.id} value={u.id}>{u.first_name} {u.last_name}</option>
-            ))}
-          </select>
+        <div className="-mx-1 max-h-[45vh] space-y-1.5 overflow-y-auto px-1 py-0.5">
+          {users.map((u) => {
+            const name = `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email || `#${u.id}`
+            const selected = pendingAssignee === u.id
+            const isCurrent = Number(cj?.assigned_user_id) === Number(u.id)
+            return (
+              <button
+                key={u.id}
+                type="button"
+                onClick={() => void pickAssignee(u.id)}
+                className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left ring-1 ring-inset transition-colors ${
+                  selected ? 'bg-gray-900 text-white ring-gray-900' : 'bg-gray-50 text-gray-900 ring-gray-200/70 hover:bg-gray-100'
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
+                    selected ? 'bg-white text-gray-900' : 'bg-[#193434] text-white'
+                  }`}
+                >
+                  {initials(name)}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}</span>
+                {isCurrent && (
+                  <span className={`text-[11px] font-medium ${selected ? 'text-white/70' : 'text-gray-400'}`}>
+                    {t('app.jobView.currentAssignee', 'Current')}
+                  </span>
+                )}
+                {selected && <CheckIcon className="h-4 w-4 flex-shrink-0" strokeWidth={2.5} />}
+              </button>
+            )
+          })}
+          {users.length === 0 && <p className="py-4 text-center text-sm text-gray-500">{t('app.jobView.noTeam', 'No team members found')}</p>}
         </div>
       </ConfirmModal>
 
-      {/* Cancel Job Confirmation Modal */}
       <ConfirmModal
         isOpen={showCancelModal}
         onClose={() => {
           setShowCancelModal(false)
           setCancelTemplate({ subject: '', message: '' })
-          // Next open should start checked again.
           setChargeCancellationFee(true)
           chargeCancellationFeeRef.current = true
         }}
         onConfirm={confirmCancelJob}
-        title="Cancel Job"
-        description="Are you sure you want to cancel this job?"
-        confirmLabel="Cancel Job"
-        defaultEmail={clientContact?.email || (jobDetails || currentJob as any)?.client_email || (jobDetails || currentJob as any)?.email || ''}
+        title={t('app.jobView.cancelTitle', 'Cancel job')}
+        description={t('app.jobView.cancelDesc', 'The visit is marked as cancelled and stays in the history.')}
+        confirmLabel={t('app.jobView.cancelConfirm', 'Cancel job')}
+        cancelLabel={t('app.jobView.keepJob', 'Keep job')}
+        tone="danger"
+        defaultEmail={clientEmail}
         defaultSubject={cancelTemplate.subject || `Job Cancelled: ${currentJob?.title || 'Job'}`}
         defaultMessage={cancelTemplate.message || (() => {
           const jobData = jobDetails || currentJob
@@ -4216,31 +4106,31 @@ Kind regards,
 ${userName}`
         })()}
       >
-        <div className="text-sm text-gray-600 space-y-3">
-          <p>This will mark the job as cancelled. The customer will be notified if you choose to send a notification.</p>
-          {cancellationFeeSettings?.enabled && (cancellationFeeSettings.price || 0) > 0 && (
-            <label className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                className="mt-0.5 rounded border-gray-300 text-amber-700 accent-amber-700 focus:ring-amber-500"
-                checked={chargeCancellationFee}
-                onChange={(e) => {
-                  const next = e.target.checked
-                  setChargeCancellationFee(next)
-                  chargeCancellationFeeRef.current = next
-                }}
-              />
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold text-gray-900">
-                  Charge {cancellationFeeSettings.title || 'cancellation fee'}
-                </span>
-                <span className="block text-xs text-gray-600 mt-0.5">
-                  {formatMoney(cancellationFeeSettings.price, companyCountryCode)} — creates an invoiceable fee for this visit date
-                </span>
+        {cancellationFeeSettings?.enabled && (cancellationFeeSettings.price || 0) > 0 && (
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-amber-50 px-3 py-3 ring-1 ring-inset ring-amber-200">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 rounded border-gray-300 accent-amber-700"
+              checked={chargeCancellationFee}
+              onChange={(e) => {
+                const next = e.target.checked
+                setChargeCancellationFee(next)
+                chargeCancellationFeeRef.current = next
+              }}
+            />
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold text-gray-900">
+                {t('app.jobView.chargeFee', 'Charge {title}').replace('{title}', cancellationFeeSettings.title || t('app.jobView.cancellationFee', 'cancellation fee'))}
               </span>
-            </label>
-          )}
-        </div>
+              <span className="mt-0.5 block text-xs text-gray-600">
+                {t('app.jobView.chargeFeeDesc', '{amount} — added as an invoiceable fee for this date').replace(
+                  '{amount}',
+                  formatMoney(cancellationFeeSettings.price, companyCountryCode),
+                )}
+              </span>
+            </span>
+          </label>
+        )}
       </ConfirmModal>
     </>
   )

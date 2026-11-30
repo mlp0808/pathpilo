@@ -87,6 +87,34 @@ export function StepTrack({
   )
 }
 
+/** Compact progress for phones: the trophy sits inside a ring that fills per step. */
+export function TrophyRing({
+  done,
+  total,
+  complete,
+  justDone,
+}: {
+  done: number
+  total: number
+  complete: boolean
+  justDone: number | null
+}) {
+  return (
+    <span className={`relative inline-flex ${justDone != null ? 'animate-guide-pop' : ''}`}>
+      <ProgressRing done={done} total={total} size={34}>
+        <TrophyIcon
+          className={`h-4 w-4 transition-colors duration-500 ${complete ? 'text-accent-600 animate-guide-trophy' : 'text-gray-300'}`}
+        />
+      </ProgressRing>
+      {justDone != null && (
+        <span className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 text-[11px] font-bold text-accent-600 animate-guide-float">
+          +1
+        </span>
+      )}
+    </span>
+  )
+}
+
 export interface SlideDot {
   label: string
   done: boolean

@@ -1,5 +1,8 @@
 export type OfferStatus = 'draft' | 'sent' | 'accepted' | 'declined' | 'revoked'
 
+/** online = client picks a day on the offer page; pdf = days are listed, client replies. */
+export type OfferDelivery = 'online' | 'pdf'
+
 export type OfferItem = {
   service_id?: number | null
   title: string
@@ -14,6 +17,10 @@ export type OfferDate = {
   user_name?: string | null
   extra_minutes?: number | null
 }
+
+/** How an offer reached the client: emailed by us, logged by the user, or its link was opened. */
+export type OfferChannel = 'email' | 'sms' | 'own_email' | 'in_person' | 'other' | 'link'
+export type ManualChannel = Exclude<OfferChannel, 'email' | 'link'>
 
 export type OfferRecord = {
   id: number
@@ -50,6 +57,11 @@ export type OfferRecord = {
   public_url?: string
   created_at?: string
   sent_at?: string | null
+  last_sent_at?: string | null
+  sent_via?: OfferChannel | null
+  sent_to?: string | null
+  version?: number
+  replaces_offer_id?: number | null
   updated_at?: string | null
   lead_id?: number | null
   declined_at?: string | null
@@ -62,11 +74,13 @@ export type OfferRecord = {
   job_user_name?: string | null
   lead_created_at?: string | null
   lead_source?: string | null
+  delivery?: OfferDelivery
 }
 
 export type OfferDocumentData = {
   number: string
   status: OfferStatus
+  delivery?: OfferDelivery
   title: string
   message: string
   createdAt: string
@@ -112,6 +126,8 @@ export type OfferPrefill = {
   clientName?: string | null
   /** Offer answers this lead; a new client is prefilled from it. */
   leadId?: number | null
+  /** Inbox: the recipient is the thread's client, not editable. */
+  fromThread?: boolean
   firstName?: string | null
   lastName?: string | null
   message?: string | null
@@ -122,6 +138,13 @@ export type OfferPrefill = {
   city?: string
   lat?: number | null
   lng?: number | null
+}
+
+export type OfferRequestContext = {
+  name: string
+  at?: string | null
+  text?: string | null
+  fields?: Array<{ label: string; value: string }>
 }
 
 export function parseOfferList<T>(value: T[] | string | null | undefined): T[] {
@@ -261,6 +284,9 @@ const LABELS = {
     cancel: 'Cancel',
     declined: 'Offer declined',
     declinedBody: 'Thanks for letting us know.',
+    suggestedDays: 'Suggested days',
+    pdfReply: 'Reply to the email with the day that suits you, and we’ll book it.',
+    downloadPdf: 'Download PDF',
   },
   da: {
     offer: 'Tilbud',
@@ -293,6 +319,9 @@ const LABELS = {
     cancel: 'Annuller',
     declined: 'Tilbud afvist',
     declinedBody: 'Tak fordi du gav besked.',
+    suggestedDays: 'Foreslåede dage',
+    pdfReply: 'Svar på mailen med den dag, der passer dig, så booker vi den.',
+    downloadPdf: 'Hent PDF',
   },
 } as const
 

@@ -68,14 +68,17 @@ export default function AppBreadcrumbs() {
         ? `#${segment}`
         : inInsights && segment === 'jobs'
           ? 'Jobs'
-          : labels[segment] || humanize(segment),
+          : segment === 'list' && rest[idx - 1] === 'jobs'
+            ? t('app.jobsList.title', 'Jobs')
+            : labels[segment] || humanize(segment),
       href,
       // Detail ids are never linkable on their own.
       linkable: !isNumeric,
     }
   })
 
-  if (crumbs.length === 0) return null
+  // A lone top-level crumb just repeats what the nav already shows.
+  if (crumbs.length <= 1) return null
 
   const showHome = crumbs[0]?.href !== homeHref
 

@@ -152,11 +152,14 @@ export function RoundEmployeePicker({
   userId,
   onUserChange,
   className = '',
+  compact = false,
 }: {
   users: PlacementUser[]
   userId: number | null
   onUserChange: (userId: number | null) => void
   className?: string
+  /** Round avatar button that sits beside the route tool icons. */
+  compact?: boolean
 }) {
   const { t } = useAppI18n()
   const [open, setOpen] = useState(false)
@@ -169,6 +172,23 @@ export function RoundEmployeePicker({
 
   return (
     <>
+      {compact ? (
+        <button
+          ref={btnRef}
+          type="button"
+          onClick={() => setOpen(v => !v)}
+          title={selected ? label : t('app.routePlanner.assignEmployee', 'Assign employee')}
+          aria-label={selected ? label : t('app.routePlanner.assignEmployee', 'Assign employee')}
+          aria-expanded={open}
+          className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl text-[11px] font-bold transition-colors ${
+            selected ? 'bg-[#193434] text-white' : 'bg-gray-100 text-gray-500 hover:bg-gray-200 hover:text-gray-800'
+          } ${className}`}
+        >
+          {selected
+            ? `${selected.first_name?.[0] || ''}${selected.last_name?.[0] || ''}`.toUpperCase()
+            : <UserIcon className="h-4 w-4" strokeWidth={2} />}
+        </button>
+      ) : (
       <button
         ref={btnRef}
         type="button"
@@ -202,6 +222,7 @@ export function RoundEmployeePicker({
           </span>
         )}
       </button>
+      )}
 
       {open && rect && typeof document !== 'undefined' && createPortal(
         <>
@@ -210,7 +231,7 @@ export function RoundEmployeePicker({
             className="fixed z-[250] max-h-56 overflow-y-auto rounded-xl border border-gray-200 bg-white py-1 shadow-xl"
             style={{
               top: Math.min(rect.bottom + 4, window.innerHeight - 8),
-              left: rect.left,
+              left: Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 180) - 8)),
               width: Math.max(rect.width, 180),
             }}
           >

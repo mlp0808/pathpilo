@@ -16,6 +16,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import dynamic from 'next/dynamic'
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation'
 import AppLayout from '@/app/components/AppLayout'
+import { useIsEmbedded } from '@/app/hooks/useIsEmbedded'
 import type { UserRoute, OverlayPin } from '@/app/components/RouteMap'
 import { colorForUserId, initialsFromName } from '@/app/components/RouteMap'
 import {
@@ -41,9 +42,16 @@ import SandboxPlannerPanel, {
   removeStopFromRound,
   useSandboxRound,
 } from '@/app/components/map/SandboxPlannerPanel'
+import MapPanelSheet from '@/app/components/map/MapPanelSheet'
+import MapMonthCalendar from '@/app/components/map/MapMonthCalendar'
+import AddClientModal from '@/app/components/AddClientModal'
 import {
+  ArrowLeftIcon,
+  CalendarDaysIcon,
+  ChevronDownIcon,
   HomeIcon,
   UserGroupIcon,
+  XMarkIcon,
 } from '@heroicons/react/24/outline'
 import JobViewSlideout from '@/app/components/JobViewSlideout'
 import { visitSiblingsFor } from '@/app/utils/visitMerge'
@@ -127,6 +135,7 @@ function MapMultitoolInner() {
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const embedded = useIsEmbedded()
   // Depend on the string value — the searchParams object identity can stay stable across replaces.
   const queryString = searchParams.toString()
 
@@ -1630,12 +1639,126 @@ function MapMultitoolInner() {
   const isDirectionsLoading =
     previewLoading || (isPlannerMode && planner.isDirectionsLoading)
 
+  // Below lg the panel is a bottom sheet under a floating top bar, with
+  // map actions (date, add client, create route) pinned to the bottom.
+  const topBarRef = useRef<HTMLDivElement>(null)
+  const [isLg, setIsLg] = useState(false)
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)')
+    const onChange = () => setIsLg(mq.matches)
+    onChange()
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [])
+  const [sheetHeight, setSheetHeight] = useState(0)
+  const [datePickerOpen, setDatePickerOpen] = useState(false)
+  const [addClientOpen, setAddClientOpen] = useState(false)
+  const mapFitInsets = useMemo(
+    () => (isLg ? { top: 80, side: 80 } : { top: 76, side: 40, bottomRatio: 0.5 }),
+    [isLg],
+  )
+  // Building a round takes over the bottom edge so the map actions step aside.
+  const roundFocus = isRoundMode && mode.kind === 'round'
+  const activeDateLabel = !scheduleDate
+    ? 'Select date'
+    : scheduleDate === todayStr()
+      ? 'Today'
+      : new Date(`${scheduleDate}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })
+
+  // Phones: every client/location picked on the map becomes a tab in the sheet
+  // instead of a floating card. Order is the order they were opened.
+  const [tabOrder, setTabOrder] = useState<string[]>([])
+  useEffect(() => {
+    setTabOrder(prev => {
+      const live = new Set(overlays.filter(o => o.kind !== 'employee').map(o => o.key))
+      const kept = prev.filter(k => live.has(k))
+      const added = [...overlays].reverse().filter(o => o.kind !== 'employee' && !kept.includes(o.key)).map(o => o.key)
+      const next = [...kept, ...added]
+      return next.length === prev.length && next.every((k, i) => k === prev[i]) ? prev : next
+    })
+  }, [overlays])
+  const mobileTabs = useMemo(
+    () => tabOrder
+      .map(k => overlays.find(o => o.key === k))
+      .filter((o): o is MapOverlay => !!o && o.kind !== 'employee'),
+    [tabOrder, overlays],
+  )
+  const activeTabKey = exploreClientId != null
+    ? overlays.find(o => o.kind === 'client' && o.clientId === exploreClientId)?.key ?? null
+    : exploreLocation?.key ?? null
+  const activeTabIndex = mobileTabs.findIndex(o => o.key === activeTabKey)
+  const selectTab = (o: MapOverlay) => {
+    if (o.kind === 'client') openClientExplore(o.clientId)
+    else if (o.kind === 'location') openLocationExplore(o)
+  }
+  const closeActiveTab = () => {
+    if (activeTabIndex < 0) {
+      setExploreClientId(null)
+      setExploreLocation(null)
+      setExploreLayer('dashboard')
+      return
+    }
+    const current = mobileTabs[activeTabIndex]
+    const neighbour = mobileTabs[activeTabIndex - 1] ?? mobileTabs[activeTabIndex + 1]
+    closeOverlay(current.key)
+    if (neighbour) {
+      selectTab(neighbour)
+    } else {
+      setExploreClientId(null)
+      setExploreLocation(null)
+      setExploreLayer('dashboard')
+    }
+  }
+  const tabSlideRef = useRef<HTMLDivElement>(null)
+  const prevTabIndexRef = useRef(activeTabIndex)
+  useEffect(() => {
+    const prev = prevTabIndexRef.current
+    prevTabIndexRef.current = activeTabIndex
+    if (isLg || prev < 0 || activeTabIndex < 0 || prev === activeTabIndex) return
+    const from = activeTabIndex > prev ? '45%' : '-45%'
+    tabSlideRef.current?.animate(
+      [{ transform: `translateX(${from})`, opacity: 0 }, { transform: 'translateX(0)', opacity: 1 }],
+      { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+    )
+  }, [activeTabIndex, isLg])
+  const clientFocused = !isPlannerMode && (exploreClientId != null || exploreLocation != null)
+  const showDatePill = !roundFocus && !clientFocused
+  const pickMobileDate = (date: string) => {
+    setDatePickerOpen(false)
+    if (mode.kind === 'day' || mode.kind === 'route') {
+      if (date !== mode.date) navigate({ ...mode, date })
+      return
+    }
+    navigate({ kind: 'day', date, returnTo: `/${companySlug}/map` })
+  }
+
   return (
-    // Phones sit below the app header (their only route back to the menu);
-    // from lg up the tool runs the full height beside the sidebar.
-    <div className="fixed inset-0 z-[35] lg:z-10 flex flex-col lg:flex-row top-14 lg:top-0 left-0 lg:left-[200px] bg-gray-50">
-      {/* Left column: context panel, or the planner when a day/route is focused */}
-      <div className="w-full lg:w-[400px] flex-shrink-0 flex flex-col h-[52%] lg:h-full border-b lg:border-b-0 lg:border-r border-gray-200 bg-gray-50 order-2 lg:order-1">
+    // The map owns the whole screen: the app header steps aside and its own top
+    // bar (back, search, layer toggles) floats over the map.
+    <div className={`fixed inset-0 z-[35] lg:z-10 flex lg:flex-row bg-gray-50 ${embedded ? 'left-0' : 'left-0 md:left-16 lg:left-[200px]'}`}>
+      {/* Context panel, or the planner when a day/route is focused */}
+      <MapPanelSheet
+        topRef={topBarRef}
+        onHeightChange={setSheetHeight}
+        focusMode={roundFocus}
+        bottomPad={showDatePill ? 'calc(var(--app-safe-bottom) + 4.25rem)' : 'var(--app-safe-bottom)'}
+        aboveHandle={!isLg && clientFocused && mobileTabs.length > 1 ? (
+          <div className="flex items-center gap-0.5 rounded-full bg-white/95 px-1.5 py-1 shadow-[0_4px_16px_rgba(15,23,42,0.14)] ring-1 ring-black/[0.05] backdrop-blur">
+            {mobileTabs.map((o, i) => (
+              <button
+                key={o.key}
+                type="button"
+                onClick={() => selectTab(o)}
+                aria-label={o.kind === 'client' ? [o.name, o.last_name].filter(Boolean).join(' ') : o.kind === 'location' ? o.label : undefined}
+                aria-current={i === activeTabIndex}
+                className="flex h-5 items-center px-0.5"
+              >
+                <span className={`block h-1.5 rounded-full transition-all duration-200 ${i === activeTabIndex ? 'w-4 bg-gray-900' : 'w-1.5 bg-gray-300'}`} />
+              </button>
+            ))}
+          </div>
+        ) : undefined}
+      >
         {isDayPlannerMode && (mode.kind === 'day' || mode.kind === 'route') ? (
           <MapPlannerPanel
             planner={planner}
@@ -1666,7 +1789,19 @@ function MapMultitoolInner() {
             onRoutesChange={setSandboxLiveRoutes}
           />
         ) : (
-          <div className="flex-1 overflow-y-auto px-3 py-3 pb-4">
+          <div ref={tabSlideRef} className="flex-1 overflow-y-auto overscroll-contain px-3 pt-1 pb-4 lg:py-3">
+            {!isLg && clientFocused && mobileTabs.length > 1 && (
+              <div className="-mt-1 mb-1 flex justify-end">
+                <button
+                  type="button"
+                  onClick={closeActiveTab}
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-xs font-medium text-gray-500 hover:bg-gray-200/60 hover:text-gray-800"
+                >
+                  Close tab
+                  <XMarkIcon className="h-3.5 w-3.5" strokeWidth={2} />
+                </button>
+              </div>
+            )}
             <MapSidebar
               mode={mode.kind === 'client' || mode.kind === 'location' ? { kind: 'idle' } : mode}
               users={users}
@@ -1687,14 +1822,23 @@ function MapMultitoolInner() {
               exploreLayer={exploreLayer}
               onExploreLayerChange={setExploreLayer}
               onCloseExploreClient={() => {
+                if (!isLg) {
+                  closeActiveTab()
+                  return
+                }
                 setExploreClientId(null)
                 setExploreLayer('dashboard')
               }}
               exploreLocation={isPlannerMode ? null : exploreLocation}
               onCloseExploreLocation={() => {
-                setExploreLocation(null)
                 onSetPreviewRouteDays([])
+                if (!isLg) {
+                  closeActiveTab()
+                  return
+                }
+                setExploreLocation(null)
               }}
+              onAddClient={() => setAddClientOpen(true)}
               onPlanNewRoundForClient={handlePlanNewRoute}
               scheduleDate={scheduleDate}
               scheduleUserId={scheduleUserId}
@@ -1704,73 +1848,28 @@ function MapMultitoolInner() {
             />
           </div>
         )}
-      </div>
+      </MapPanelSheet>
 
-      {/* Map + floating search. Phones use the app header's search instead. */}
-      <div className="flex-1 relative overflow-hidden order-1 lg:order-2 min-h-[220px]">
-        {/* Layer toggles — own glass chip, top-left */}
-        <div className="pointer-events-none absolute left-3 top-3 z-20 sm:left-4 sm:top-4">
-          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/70 bg-white/90 px-3.5 py-2.5 shadow-[0_8px_32px_rgba(15,23,42,0.12),0_1px_0_rgba(255,255,255,0.8)_inset] ring-1 ring-black/[0.04] backdrop-blur-xl sm:gap-4 sm:px-4">
+      {/* Map with the floating top bar */}
+      <div className="absolute inset-0 overflow-hidden lg:relative lg:inset-auto lg:order-2 lg:flex-1">
+        <div
+          ref={topBarRef}
+          className="pointer-events-none absolute inset-x-0 top-0 z-[33] flex items-center gap-2 px-3 pt-[calc(var(--app-safe-top)+0.625rem)] sm:px-4 lg:gap-3 lg:pt-4"
+        >
+          {!embedded && (
             <button
               type="button"
-              role="switch"
-              aria-checked={showClientsBackdrop}
-              title={showClientsBackdrop ? 'Hide other clients' : 'Show all clients'}
-              onClick={() => setShowClientsBackdrop(v => !v)}
-              className="inline-flex items-center gap-2 rounded-lg py-0.5 text-left transition-colors hover:bg-black/[0.03]"
+              onClick={() => router.push(`/${companySlug}/dashboard`)}
+              aria-label="Leave map"
+              className="pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full border border-white/70 bg-white/90 text-gray-800 shadow-[0_8px_32px_rgba(15,23,42,0.12)] ring-1 ring-black/[0.04] backdrop-blur-xl md:hidden"
             >
-              <UserGroupIcon
-                className={`h-4 w-4 flex-shrink-0 ${showClientsBackdrop ? 'text-[#193434]' : 'text-gray-400'}`}
-              />
-              <span className={`hidden text-[12px] font-semibold sm:inline ${showClientsBackdrop ? 'text-gray-800' : 'text-gray-400'}`}>
-                Clients
-              </span>
-              <span
-                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
-                  showClientsBackdrop ? 'bg-[#193434]' : 'bg-gray-200'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                    showClientsBackdrop ? 'translate-x-4' : 'translate-x-0.5'
-                  }`}
-                />
-              </span>
+              <ArrowLeftIcon className="h-5 w-5" strokeWidth={2} />
             </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={showEmployeesBackdrop}
-              title={showEmployeesBackdrop ? 'Hide employee homes' : 'Show employee homes'}
-              onClick={() => setShowEmployeesBackdrop(v => !v)}
-              className="inline-flex items-center gap-2 rounded-lg py-0.5 text-left transition-colors hover:bg-black/[0.03]"
-            >
-              <HomeIcon
-                className={`h-4 w-4 flex-shrink-0 ${showEmployeesBackdrop ? 'text-[#193434]' : 'text-gray-400'}`}
-              />
-              <span className={`hidden text-[12px] font-semibold sm:inline ${showEmployeesBackdrop ? 'text-gray-800' : 'text-gray-400'}`}>
-                Employees
-              </span>
-              <span
-                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
-                  showEmployeesBackdrop ? 'bg-[#193434]' : 'bg-gray-200'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
-                    showEmployeesBackdrop ? 'translate-x-4' : 'translate-x-0.5'
-                  }`}
-                />
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Search — centered, own bar so the results dropdown isn't clipped */}
-        <div className="pointer-events-none absolute inset-x-0 top-0 z-20 hidden justify-center px-4 pt-3 sm:px-6 sm:pt-4 lg:flex">
-          <div className="pointer-events-auto w-full max-w-2xl">
+          )}
+          <div className="pointer-events-auto min-w-0 flex-1 lg:max-w-2xl">
             <MapSearch
               users={users}
+              placeholder={isLg ? undefined : 'Search clients or addresses'}
               onPickClient={client => {
                 setBrowsingAllClients(false)
                 openOverlayDetail({
@@ -1876,13 +1975,91 @@ function MapMultitoolInner() {
                       })
                     : undefined
               }
-              autoFocus={mode.kind === 'idle'}
+              autoFocus={isLg && mode.kind === 'idle'}
               initialQuery={mode.kind === 'idle' ? searchParams.get('q') || '' : ''}
             />
           </div>
+
+          {/* Phone/tablet: compact round layer toggles */}
+          {([
+            { on: showClientsBackdrop, toggle: () => setShowClientsBackdrop(v => !v), Icon: UserGroupIcon, label: showClientsBackdrop ? 'Hide other clients' : 'Show all clients' },
+            { on: showEmployeesBackdrop, toggle: () => setShowEmployeesBackdrop(v => !v), Icon: HomeIcon, label: showEmployeesBackdrop ? 'Hide employee homes' : 'Show employee homes' },
+          ]).map(({ on, toggle, Icon, label }) => (
+            <button
+              key={label}
+              type="button"
+              role="switch"
+              aria-checked={on}
+              aria-label={label}
+              title={label}
+              onClick={toggle}
+              className={`pointer-events-auto flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full shadow-[0_8px_32px_rgba(15,23,42,0.12)] ring-1 backdrop-blur-xl transition-colors lg:hidden ${
+                on ? 'bg-[#193434] text-white ring-[#193434]' : 'border border-white/70 bg-white/90 text-gray-400 ring-black/[0.04]'
+              }`}
+            >
+              <Icon className="h-5 w-5" strokeWidth={2} />
+            </button>
+          ))}
+
+          {/* Desktop: labelled switches, same height as the search bar */}
+          <div className="pointer-events-auto hidden h-12 flex-shrink-0 items-center gap-4 rounded-2xl border border-white/70 bg-white/90 px-4 shadow-[0_8px_32px_rgba(15,23,42,0.12),0_1px_0_rgba(255,255,255,0.8)_inset] ring-1 ring-black/[0.04] backdrop-blur-xl lg:flex">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showClientsBackdrop}
+              title={showClientsBackdrop ? 'Hide other clients' : 'Show all clients'}
+              onClick={() => setShowClientsBackdrop(v => !v)}
+              className="inline-flex items-center gap-2 rounded-lg py-0.5 text-left transition-colors hover:bg-black/[0.03]"
+            >
+              <UserGroupIcon
+                className={`h-4 w-4 flex-shrink-0 ${showClientsBackdrop ? 'text-[#193434]' : 'text-gray-400'}`}
+              />
+              <span className={`hidden text-[12px] font-semibold sm:inline ${showClientsBackdrop ? 'text-gray-800' : 'text-gray-400'}`}>
+                Clients
+              </span>
+              <span
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+                  showClientsBackdrop ? 'bg-[#193434]' : 'bg-gray-200'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                    showClientsBackdrop ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={showEmployeesBackdrop}
+              title={showEmployeesBackdrop ? 'Hide employee homes' : 'Show employee homes'}
+              onClick={() => setShowEmployeesBackdrop(v => !v)}
+              className="inline-flex items-center gap-2 rounded-lg py-0.5 text-left transition-colors hover:bg-black/[0.03]"
+            >
+              <HomeIcon
+                className={`h-4 w-4 flex-shrink-0 ${showEmployeesBackdrop ? 'text-[#193434]' : 'text-gray-400'}`}
+              />
+              <span className={`hidden text-[12px] font-semibold sm:inline ${showEmployeesBackdrop ? 'text-gray-800' : 'text-gray-400'}`}>
+                Employees
+              </span>
+              <span
+                className={`relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors ${
+                  showEmployeesBackdrop ? 'bg-[#193434]' : 'bg-gray-200'
+                }`}
+              >
+                <span
+                  className={`inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                    showEmployeesBackdrop ? 'translate-x-4' : 'translate-x-0.5'
+                  }`}
+                />
+              </span>
+            </button>
+          </div>
         </div>
+
         <MapProfileStack
-          overlays={overlays}
+          overlays={isLg || isPlannerMode ? overlays : overlays.filter(o => o.kind === 'employee')}
           onClose={closeOverlay}
           onLocationBecameClient={replaceLocationWithClient}
           onHoverOverlay={setHoveredOverlayKey}
@@ -1900,6 +2077,9 @@ function MapMultitoolInner() {
             if (isDayPlannerMode) navigate({ kind: 'idle' })
           }}
           onSelectEmployee={openEmployeeView}
+          bottomInset={sheetHeight
+            ? `calc(${sheetHeight}px + 0.75rem)`
+            : undefined}
         />
         <RouteMap
           routes={mapRoutes}
@@ -1921,10 +2101,10 @@ function MapMultitoolInner() {
           cameraFitEpoch={cameraFitEpoch}
           onPinHover={isPlannerMode ? planner.hoverJob : setHoveredJobId}
           isDirectionsLoading={isDirectionsLoading}
-          showZoomControl
+          showZoomControl={isLg}
           zoomControlPosition="bottom-left"
           circleOverlay={circleOverlay}
-          fitInsets={{ top: 72, side: 80 }}
+          fitInsets={mapFitInsets}
           isolatedLeg={isPlannerMode ? planner.isolatedLeg : null}
           drawMode={isPlannerMode && planner.drawMode}
           drawUserId={isPlannerMode ? planner.drawTargetUserId : null}
@@ -1934,6 +2114,57 @@ function MapMultitoolInner() {
           visibleUserIds={isPlannerMode ? planner.visibleUserIds : null}
         />
       </div>
+
+      {/* Phone/tablet: the date filter floats at the bottom; it steps aside while a client is open */}
+      {datePickerOpen && showDatePill && (
+        <>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={() => setDatePickerOpen(false)}
+            className="absolute inset-0 z-[34] bg-black/25 animate-backdrop-in lg:hidden"
+          />
+          <div className="absolute inset-x-3 bottom-[calc(var(--app-safe-bottom)+4.5rem)] z-[35] mx-auto max-w-sm rounded-2xl bg-white p-3 shadow-2xl animate-sheet-in-bottom lg:hidden">
+            <MapMonthCalendar
+              selectedDate={scheduleDate}
+              selectionMode="navigate"
+              onSelectDate={pickMobileDate}
+            />
+          </div>
+        </>
+      )}
+      <div
+        className={`pointer-events-none absolute inset-x-0 bottom-0 z-[36] flex justify-center pb-[calc(var(--app-safe-bottom)+0.75rem)] transition-all duration-300 ease-out lg:hidden ${
+          showDatePill ? 'translate-y-0 opacity-100' : 'translate-y-[140%] opacity-0'
+        }`}
+        aria-hidden={!showDatePill}
+      >
+        <button
+          type="button"
+          tabIndex={showDatePill ? 0 : -1}
+          onClick={() => setDatePickerOpen(v => !v)}
+          aria-expanded={datePickerOpen}
+          className={`pointer-events-auto flex h-11 items-center gap-2 rounded-full pl-4 pr-3.5 text-sm font-semibold shadow-[0_8px_28px_rgba(15,23,42,0.18)] ring-1 backdrop-blur-xl transition-colors ${
+            scheduleDate
+              ? 'bg-white/95 text-gray-900 ring-black/[0.06]'
+              : 'bg-gray-100/95 text-gray-600 ring-gray-300/70'
+          }`}
+        >
+          <CalendarDaysIcon className="h-[18px] w-[18px] flex-shrink-0" strokeWidth={1.8} />
+          <span className="whitespace-nowrap">{activeDateLabel}</span>
+          <ChevronDownIcon className={`h-4 w-4 flex-shrink-0 text-gray-400 transition-transform ${datePickerOpen ? 'rotate-180' : ''}`} strokeWidth={2} />
+        </button>
+      </div>
+
+      <AddClientModal
+        isOpen={addClientOpen}
+        onClose={() => setAddClientOpen(false)}
+        onClientAdded={(clientId) => {
+          setAddClientOpen(false)
+          invalidateMapCaches()
+          if (clientId) openClientExplore(clientId)
+        }}
+      />
 
       {/* Planner job slideout — assignee edits are deferred to Save & apply. */}
       <JobViewSlideout

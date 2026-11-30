@@ -3,14 +3,15 @@
  *   POST /api/notifications/:id/read
  *   POST /api/notifications/read-all
  *
- * `attention` counts pipeline items waiting on the admin; the rules mirror
- * app/lib/pipeline.ts.
+ * `attention` counts request threads with something the admin hasn't seen
+ * (see attentionCounts).
  */
 
 const express = require('express');
 const jwt = require('jsonwebtoken');
 const { pool } = require('../utils/database');
 const { ensurePipelineSchema } = require('../utils/pipelineSchema');
+const { ensureConversationSchema } = require('../utils/conversations');
 
 const router = express.Router();
 const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key';
@@ -35,7 +36,39 @@ function scope(req, res) {
   return { companyId, userId: req.user.userId };
 }
 
+/**
+ * Inbox model: leads = unopened new requests, offers = unopened updates on a
+ * thread (reply, accept, decline), bookings = accepted offers still waiting
+ * for verification whose thread has already been opened.
+ */
 async function attentionCounts(companyId) {
+  try {
+    await ensureConversationSchema(pool);
+    const r = await pool.query(
+      `WITH t AS (
+         SELECT l.id, l.source, l.seen_at,
+                COALESCE(l.client_activity_at, CASE WHEN l.status = 'new' AND l.seen_at IS NULL THEN l.created_at END) AS act
+         FROM leads l WHERE l.company_id = $1
+       ), flagged AS (
+         SELECT id, (seen_at IS NULL AND source <> 'offer') AS is_new
+         FROM t WHERE act IS NOT NULL AND (seen_at IS NULL OR act > seen_at)
+       )
+       SELECT
+         (SELECT COUNT(*) FROM flagged WHERE is_new)::int AS leads,
+         (SELECT COUNT(*) FROM flagged WHERE NOT is_new)::int AS offers,
+         (SELECT COUNT(*) FROM offers o
+          WHERE o.company_id = $1 AND o.status = 'accepted' AND o.confirmed_at IS NULL AND o.archived_at IS NULL
+            AND NOT EXISTS (SELECT 1 FROM flagged f WHERE f.id = o.lead_id))::int AS bookings`,
+      [companyId]
+    );
+    const row = r.rows[0] || {};
+    return { leads: row.leads || 0, offers: row.offers || 0, bookings: row.bookings || 0 };
+  } catch (_) {
+    return legacyAttentionCounts(companyId);
+  }
+}
+
+async function legacyAttentionCounts(companyId) {
   const out = { leads: 0, offers: 0, bookings: 0 };
   const leadNeedsAdmin = `l.company_id = $1
        AND l.status NOT IN ('won', 'lost')

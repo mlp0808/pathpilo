@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useLayoutEffect, useMemo } from 'react'
 import { createPortal } from 'react-dom'
-import { XMarkIcon, PlusIcon, UserIcon, DocumentTextIcon, CalendarDaysIcon, ArrowLeftIcon, ArrowPathIcon } from '@heroicons/react/24/outline'
+import { XMarkIcon, PlusIcon, UserIcon, DocumentTextIcon, CalendarDaysIcon, ArrowLeftIcon, ArrowPathIcon, CubeIcon } from '@heroicons/react/24/outline'
 import { apiUrl } from '../utils/api'
 import { formatMoney, getCountryRule } from '../config/countryRules'
 import { useCompanyCountryCode } from '../hooks/useCompanyCountryCode'
@@ -22,6 +22,8 @@ import {
 import InlineServiceCreateSheet, { type InlineServiceCreateResult } from './InlineServiceCreateSheet'
 import DashedPickerTrigger, { DashedPickerHistoryButton } from './DashedPickerTrigger'
 import JobFormAttachmentBar from './JobFormAttachmentBar'
+import DurationField from './items/DurationField'
+import ClientLocationPicker from './ClientLocationPicker'
 import { SchedulePanel } from './SubscriptionPanels'
 import {
   todayYmdLocal,
@@ -529,6 +531,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
   const [inlineSvcSave, setInlineSvcSave] = useState(true)
   const [inlineSvcBusy, setInlineSvcBusy] = useState(false)
   const [inlineSvcError, setInlineSvcError] = useState('')
+  const [svcEmptyStep, setSvcEmptyStep] = useState<'closed' | 'prompt' | 'form'>('closed')
   const [showClientDropdown, setShowClientDropdown] = useState(false)
   const [showUserDropdown, setShowUserDropdown] = useState(false)
   const [serviceSearch, setServiceSearch] = useState('')
@@ -1062,11 +1065,6 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
     setShowServiceCreateSheet(true)
   }
 
-  const openClientPicker = () => {
-    setShowClientDropdown(true)
-    requestAnimationFrame(() => clientSearchInputRef.current?.focus())
-  }
-
   const openServicePicker = () => {
     setShowServiceHistory(false)
     setShowServiceDropdown(true)
@@ -1081,11 +1079,16 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
   const openDatePicker = () => {
     const input = jobDateInputRef.current
     if (!input) return
-    try {
-      input.showPicker?.()
-    } catch {
-      input.click()
+    if (typeof input.showPicker === 'function') {
+      try {
+        input.showPicker()
+        return
+      } catch {
+        // Falls through — older iOS only opens the picker on focus.
+      }
     }
+    input.focus()
+    input.click()
   }
 
   const jobDateOnly = jobDate ? String(jobDate).split('T')[0] : ''
@@ -1467,8 +1470,11 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
     return (
       <>
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-end sm:items-center justify-center z-50 sm:p-4 animate-fadeIn" onClick={onClose}>
-          <div className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-2xl w-full max-h-[94vh] sm:max-h-[98vh] sm:min-h-[780px] flex flex-col overflow-hidden animate-sheet-in-bottom sm:animate-slideDown pb-safe" onClick={e => e.stopPropagation()}>
-            <div className="flex items-center justify-between p-6 border-b border-gray-100 bg-gradient-to-r from-white to-primary-50/30">
+          <div className="bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl max-w-2xl w-full h-[calc(100dvh-var(--app-safe-top)-0.75rem)] sm:h-auto sm:max-h-[98vh] sm:min-h-[780px] flex flex-col overflow-hidden animate-sheet-in-bottom sm:animate-slideDown pb-safe" onClick={e => e.stopPropagation()}>
+            <div className="sm:hidden flex justify-center pt-2.5" aria-hidden>
+              <span className="h-1.5 w-10 rounded-full bg-gray-200" />
+            </div>
+            <div className="flex items-center justify-between px-5 pt-2 pb-4 sm:p-6 border-b border-gray-100 bg-gradient-to-r from-white to-primary-50/30">
               <div className="flex items-start gap-3 min-w-0">
                 {onScheduleSlide && (
                   <button
@@ -1481,7 +1487,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                   </button>
                 )}
                 <div className="space-y-0.5 min-w-0">
-                  <h2 className="text-2xl font-bold text-primary-800 tracking-tight truncate">
+                  <h2 className="text-xl sm:text-2xl font-bold text-primary-800 tracking-tight truncate">
                     {onScheduleSlide
                       ? t('app.createJob.makeRecurringTitle', 'Make recurring')
                       : isSubscriptionFlow
@@ -1512,7 +1518,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
               >
                 {/* ── Slide 1: job details (unchanged layout) ── */}
                 <div className="w-1/2 h-full min-h-0 flex flex-col overflow-hidden">
-              <div ref={createJobScrollRef} className="flex-1 min-h-0 overflow-y-auto px-6 pt-6 pb-4">
+              <div ref={createJobScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-4 sm:px-6 sm:pt-6">
               {/* Client */}
               <div className="space-y-4 pb-2">
                 {selectedClient ? (
@@ -1562,47 +1568,25 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                       saveLabel={t('app.createJob.saveSelectClient', 'Continue')}
                     />
                 ) : (
-                  <>
-                    <div className="relative dropdown-container" ref={clientDropdownTriggerRef}>
-                      {showClientDropdown || clientSearch ? (
-                        <input
-                          ref={clientSearchInputRef}
-                          type="text"
-                          value={clientSearch}
-                          onChange={e => { setClientSearch(e.target.value); setShowClientDropdown(true) }}
-                          onFocus={() => {
-                            setShowClientDropdown(true)
-                            if (clientDropdownTriggerRef.current) {
-                              scrollCreateJobSheetForKeyboard(createJobScrollRef.current, clientDropdownTriggerRef.current)
-                            }
-                          }}
-                          placeholder={t('app.createJob.searchClient', 'Search for a client...')}
-                          className="w-full px-4 py-3.5 border border-gray-200 rounded-2xl focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 text-sm bg-white shadow-sm hover:border-gray-300"
-                        />
-                      ) : (
-                        <DashedPickerTrigger onClick={openClientPicker}>
-                          {t('app.createJob.selectAClient', 'Select a Client')}
-                        </DashedPickerTrigger>
-                      )}
-                    </div>
-                    {typeof document !== 'undefined' && showClientDropdown && clientDropdownRect && createPortal(
-                      <div
-                        className="dropdown-container bg-white border border-gray-200 rounded-2xl shadow-2xl overflow-y-auto"
-                        style={{ position: 'fixed', zIndex: 9999, ...getFixedDropdownPlacement(clientDropdownRect) }}
-                      >
-                        {filteredClients.length > 0 ? filteredClients.map((client) => (
-                          <button key={client.id} type="button" onClick={() => { setSelectedClient(client); setClientSearch(''); setShowClientDropdown(false) }} className="w-full px-4 py-3 text-left hover:bg-accent-50/50 border-b border-gray-100">
-                            <div className="text-sm font-medium text-gray-900">{client.client_type === 'company' ? client.name : `${client.name}${client.last_name ? ` ${client.last_name}` : ''}`.trim()}</div>
-                            <div className="text-xs text-gray-500">{client.address ? `${client.address}, ${client.city}` : 'No address'}</div>
-                          </button>
-                        )) : null}
-                        <button type="button" onClick={() => { setIsAddingNewClient(true); setNewClientData({ ...initialNewClientData, name: generateGuestClientName() }); setShowClientDropdown(false); setClientSearch('') }} className="w-full px-4 py-3 text-left hover:bg-accent-50 border-t border-gray-200 bg-gray-50 text-sm font-medium text-accent-600 flex items-center gap-2">
-                          <PlusIcon className="w-4 h-4" /> Add new client
-                        </button>
-                      </div>,
-                      document.body
-                    )}
-                  </>
+                  <ClientLocationPicker
+                    clients={clients}
+                    onOpen={(el) => scrollCreateJobSheetForKeyboard(createJobScrollRef.current, el, 0)}
+                    onPickClient={(client) => setSelectedClient(client)}
+                    onPickLocation={(loc) => {
+                      setNewClientData(guestClientFromLocation({
+                        address: loc.address || loc.label,
+                        zip_code: loc.zip_code,
+                        city: loc.city,
+                        lat: loc.lat,
+                        lng: loc.lng,
+                      }))
+                      setIsAddingNewClient(true)
+                    }}
+                    onAddNew={(name) => {
+                      setNewClientData({ ...initialNewClientData, name: name || generateGuestClientName() })
+                      setIsAddingNewClient(true)
+                    }}
+                  />
                 )}
               </div>
 
@@ -1633,10 +1617,12 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                               <input type="number" value={typeof service.customPrice === 'string' ? service.customPrice : service.price} onChange={e => updateService(service.id, 'customPrice', e.target.value)} className="w-16 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:ring-2 focus:ring-accent-500/20" />
                               <span className="text-xs text-gray-500 tabular-nums">{companyCurrency}</span>
                               {service.hasDuration !== false && (
-                                <>
-                                  <input type="number" value={service.customDuration ?? service.duration_minutes} onChange={e => updateService(service.id, 'customDuration', parseInt(e.target.value) || 0)} className="w-14 px-2 py-1 text-xs border border-gray-200 rounded-lg focus:ring-2 focus:ring-accent-500/20" />
-                                  <span className="text-xs text-gray-500">{t('app.createJob.minutesUnit', 'min')}</span>
-                                </>
+                                <DurationField
+                                  variant="chip"
+                                  value={Number(service.customDuration ?? service.duration_minutes) || 0}
+                                  onChange={(m) => updateService(service.id, 'customDuration', m)}
+                                  label={service.title}
+                                />
                               )}
                               <button type="button" onClick={() => removeService(service.id)} className="p-1.5 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg"><XMarkIcon className="w-4 h-4" /></button>
                             </div>
@@ -1657,67 +1643,132 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                             />
                           </div>
                         )}
-                      <div className="rounded-2xl border border-gray-200 bg-gray-50/60 p-4 space-y-3">
-                        <p className="text-xs font-medium text-gray-500">
-                          {t('app.createJob.noServicesHint', "You don't have any services yet — add one to this job:")}
-                        </p>
-                        {inlineSvcError && (
-                          <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-700">{inlineSvcError}</div>
-                        )}
-                        <input
-                          type="text"
-                          value={inlineSvcTitle}
-                          onChange={e => { setInlineSvcTitle(e.target.value); if (inlineSvcError) setInlineSvcError('') }}
-                          placeholder={t('app.services.placeholderTitle', 'e.g. Window Cleaning')}
-                          className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 bg-white"
-                          autoFocus
-                        />
-                        <div className="grid grid-cols-2 gap-3">
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={inlineSvcPrice}
-                            onChange={e => setInlineSvcPrice(e.target.value)}
-                            placeholder={t('app.subscription.price', 'Price')}
-                            className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 bg-white"
-                          />
-                          <div className="relative">
-                            <input
-                              type="number"
-                              min={1}
-                              value={inlineSvcDuration}
-                              onChange={e => setInlineSvcDuration(e.target.value.replace(/\D/g, ''))}
-                              placeholder="60"
-                              className="w-full px-4 py-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-accent-500/20 focus:border-accent-500 bg-white pr-12"
-                            />
-                            <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">
-                              {t('app.createJob.minutesUnit', 'min')}
-                            </span>
+                      {svcEmptyStep === 'closed' ? (
+                        <DashedPickerTrigger onClick={() => setSvcEmptyStep('prompt')}>
+                          {t('app.createJob.addServices', 'Add services')}
+                        </DashedPickerTrigger>
+                      ) : svcEmptyStep === 'prompt' ? (
+                        <div className="rounded-2xl border border-gray-200 bg-white px-5 py-6 text-center shadow-sm">
+                          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-2xl bg-accent-50">
+                            <CubeIcon className="h-5 w-5 text-accent-600" />
+                          </span>
+                          <p className="mt-3 text-sm font-semibold text-gray-900">
+                            {t('app.createJob.noServicesTitle', 'No services yet')}
+                          </p>
+                          <p className="mx-auto mt-1 max-w-xs text-xs leading-relaxed text-gray-500">
+                            {t('app.createJob.noServicesBody', 'A service is what you charge for, like a window clean. Create one now and it is ready for next time.')}
+                          </p>
+                          <div className="mt-4 flex justify-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setSvcEmptyStep('closed')}
+                              className="rounded-xl px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100"
+                            >
+                              {t('app.common.cancel', 'Cancel')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => { setInlineSvcSave(true); setSvcEmptyStep('form') }}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-accent-500 px-4 py-2.5 text-sm font-semibold text-white shadow-sm shadow-accent-500/25 hover:bg-accent-600"
+                            >
+                              <PlusIcon className="h-4 w-4" />
+                              {t('app.createJob.createService', 'Create service')}
+                            </button>
                           </div>
                         </div>
-                        <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                          <input
-                            type="checkbox"
-                            checked={inlineSvcSave}
-                            onChange={e => setInlineSvcSave(e.target.checked)}
-                            className="h-4 w-4 rounded border-gray-300 text-accent-600 focus:ring-accent-500"
-                          />
-                          <span className="text-xs font-medium text-gray-600">
-                            {t('app.inlineService.saveToAccount', 'Save to catalog')}
-                          </span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => void submitInlineService()}
-                          disabled={inlineSvcBusy || !inlineSvcTitle.trim()}
-                          className="w-full py-3 rounded-xl text-sm font-semibold text-white bg-accent-600 hover:bg-accent-700 disabled:opacity-40 transition-colors"
-                        >
-                          {inlineSvcBusy
-                            ? t('app.services.adding', 'Adding...')
-                            : t('app.inlineService.addService', 'Add service')}
-                        </button>
-                      </div>
+                      ) : (
+                        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+                          <div className="flex items-center justify-between px-4 pt-4">
+                            <p className="text-sm font-semibold text-gray-900">{t('app.inlineService.title', 'New service')}</p>
+                            <button
+                              type="button"
+                              onClick={() => { setSvcEmptyStep('closed'); setInlineSvcError('') }}
+                              className="-mr-1.5 rounded-lg p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600"
+                              aria-label={t('app.common.cancel', 'Cancel')}
+                            >
+                              <XMarkIcon className="h-4 w-4" />
+                            </button>
+                          </div>
+                          <div className="space-y-3.5 px-4 pb-4 pt-3">
+                            {inlineSvcError && (
+                              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{inlineSvcError}</div>
+                            )}
+                            <label className="block">
+                              <span className="mb-1.5 block text-xs font-medium text-gray-500">{t('app.inlineService.name', 'Name')}</span>
+                              <input
+                                type="text"
+                                value={inlineSvcTitle}
+                                onChange={e => { setInlineSvcTitle(e.target.value); if (inlineSvcError) setInlineSvcError('') }}
+                                placeholder={t('app.services.placeholderTitle', 'e.g. Window Cleaning')}
+                                className="w-full rounded-xl border border-gray-200 bg-white px-3.5 py-2.5 text-base text-gray-900 placeholder-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 sm:text-sm"
+                                autoFocus
+                              />
+                            </label>
+                            <div className="grid grid-cols-2 gap-3">
+                              <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-gray-500">{t('app.subscription.price', 'Price')}</span>
+                                <span className="relative block">
+                                  <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    value={inlineSvcPrice}
+                                    onChange={e => setInlineSvcPrice(e.target.value.replace(/[^\d.,]/g, ''))}
+                                    placeholder="0"
+                                    className="w-full rounded-xl border border-gray-200 bg-white py-2.5 pl-3.5 pr-12 text-base tabular-nums text-gray-900 placeholder-gray-400 focus:border-accent-500 focus:outline-none focus:ring-2 focus:ring-accent-500/20 sm:text-sm"
+                                  />
+                                  <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-medium text-gray-400">{companyCurrency}</span>
+                                </span>
+                              </label>
+                              <label className="block">
+                                <span className="mb-1.5 block text-xs font-medium text-gray-500">{t('app.createJob.duration', 'Duration')}</span>
+                                <DurationField
+                                  value={parseInt(inlineSvcDuration, 10) || 0}
+                                  onChange={(m) => setInlineSvcDuration(m ? String(m) : '')}
+                                  label={t('app.createJob.duration', 'Duration')}
+                                />
+                              </label>
+                            </div>
+                            <button
+                              type="button"
+                              role="switch"
+                              aria-checked={inlineSvcSave}
+                              onClick={() => setInlineSvcSave(v => !v)}
+                              className="flex w-full items-center gap-3 rounded-xl bg-gray-50 px-3.5 py-3 text-left"
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span className="block text-sm font-semibold text-gray-900">{t('app.createJob.saveServiceTitle', 'Save to my services')}</span>
+                                <span className="block text-xs text-gray-500">
+                                  {inlineSvcSave
+                                    ? t('app.createJob.saveServiceOn', 'Ready to pick on any job')
+                                    : t('app.createJob.saveServiceOff', 'Only used on this job')}
+                                </span>
+                              </span>
+                              <span className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors ${inlineSvcSave ? 'bg-accent-500' : 'bg-gray-300'}`}>
+                                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${inlineSvcSave ? 'translate-x-[18px]' : 'translate-x-0.5'}`} />
+                              </span>
+                            </button>
+                          </div>
+                          <div className="flex gap-2 border-t border-gray-100 bg-gray-50/70 px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => { setSvcEmptyStep('closed'); setInlineSvcError('') }}
+                              className="rounded-xl px-4 py-2.5 text-sm font-medium text-gray-600 hover:bg-gray-100"
+                            >
+                              {t('app.common.cancel', 'Cancel')}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void submitInlineService()}
+                              disabled={inlineSvcBusy || !inlineSvcTitle.trim()}
+                              className="flex-1 rounded-xl bg-accent-500 py-2.5 text-sm font-semibold text-white shadow-sm shadow-accent-500/25 transition-colors hover:bg-accent-600 disabled:opacity-40"
+                            >
+                              {inlineSvcBusy
+                                ? t('app.services.adding', 'Adding...')
+                                : t('app.inlineService.addService', 'Add service')}
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       </div>
                     ) : (
                       /* Has catalog services (or already picked one) — show normal search picker */
@@ -1894,16 +1945,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
 
               {/* Date + optional Make recurring — one-time jobs only */}
               {!isSubscriptionFlow && (
-              <div className="flex-shrink-0 px-6 py-4 border-t border-gray-200/80 bg-gray-50/40">
-                <input
-                  ref={jobDateInputRef}
-                  type="date"
-                  value={jobDateOnly}
-                  onChange={(e) => setJobDate(e.target.value)}
-                  className="sr-only"
-                  tabIndex={-1}
-                  aria-hidden
-                />
+              <div className="hidden flex-shrink-0 px-6 py-4 border-t border-gray-200/80 bg-gray-50/40 sm:block">
                 <div className="flex items-stretch gap-2.5">
                   <div className="flex-1 min-w-0">
                 {lockSchedule ? (
@@ -1998,7 +2040,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
 
                 {/* ── Slide 2: recurring schedule ── */}
                 <div className="w-1/2 h-full min-h-0 flex flex-col overflow-hidden">
-                  <div className="flex-1 min-h-0 overflow-y-auto px-6 pt-5 pb-6 space-y-4">
+                  <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-4 pt-5 pb-6 sm:px-6 space-y-4">
                     <SchedulePanel
                       variant="job"
                       effectiveStartingDate={effectiveStartingDate}
@@ -2046,9 +2088,66 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
               </div>
             </div>
 
-            <div className="flex-shrink-0 border-t border-gray-100 bg-white">
-            <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4">
+            <div className="flex-shrink-0 border-t border-gray-100 bg-white shadow-[0_-8px_24px_rgba(15,23,42,0.05)] sm:shadow-none">
+            {!isSubscriptionFlow && (
+              <input
+                ref={jobDateInputRef}
+                type="date"
+                value={jobDateOnly}
+                onChange={(e) => setJobDate(e.target.value)}
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden
+              />
+            )}
+            <div className="flex flex-col gap-2 px-4 pt-3 pb-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3 sm:px-6 sm:py-4">
+              {/* Phones: date + extras + save in one compact block */}
+              {!isSubscriptionFlow && !onScheduleSlide && (
+                <div className="flex min-w-0 items-center gap-3 sm:hidden">
+                  {lockSchedule ? (
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <CalendarDaysIcon className="h-5 w-5 flex-shrink-0 text-gray-400" />
+                      <span className="min-w-0 truncate text-[15px] font-semibold text-gray-600">
+                        {jobDateDisplay ? jobDateDisplay.primary : t('app.routePlanner.anyDate', 'Any')}
+                      </span>
+                      <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-wider text-gray-400">
+                        {t('app.createJob.locked', 'Locked')}
+                      </span>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openDatePicker}
+                      className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
+                    >
+                      <CalendarDaysIcon className={`h-5 w-5 flex-shrink-0 ${jobDateOnly ? 'text-accent-600' : 'text-gray-400'}`} />
+                      {jobDateOnly && jobDateDisplay ? (
+                        <span className="min-w-0 truncate text-[15px] font-semibold text-gray-900">
+                          {jobDateDisplay.primary}
+                          <span className="ml-1.5 text-[13px] font-medium text-gray-500">{jobDateDisplay.secondary}</span>
+                        </span>
+                      ) : (
+                        <span className="text-[15px] font-semibold text-gray-500">{t('app.createJob.selectDate', 'Select date')}</span>
+                      )}
+                    </button>
+                  )}
+                  {!lockSchedule && (
+                    <button
+                      type="button"
+                      onClick={openRecurringSlide}
+                      disabled={!canOpenRecurringSlide || isSubmitting}
+                      className="inline-flex flex-shrink-0 items-center gap-1 py-1 text-[13px] font-semibold text-primary-700 disabled:opacity-40"
+                    >
+                      <ArrowPathIcon className="h-4 w-4" />
+                      {t('app.createJob.makeRecurringShort', 'Recurring')}
+                    </button>
+                  )}
+                </div>
+              )}
               <JobFormAttachmentBar
+                assignEmployeeShort={t('app.createJob.employeeShort', 'Employee')}
+                addTimeShort={t('app.createJob.timeShort', 'Time')}
+                addNoteShort={t('app.createJob.noteShort', 'Note')}
                 users={users}
                 selectedUserId={selectedUserId}
                 lockEmployee={lockSchedule}
@@ -2078,7 +2177,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                 addTimeLabel={t('app.createJob.addTime', 'Add time')}
                 addNoteLabel={t('app.createJob.addNote', 'Add note')}
               />
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="mt-1 flex items-center gap-2 sm:mt-0 sm:flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -2105,7 +2204,7 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                             || isSubmitting
                           )
                   }
-                  className="flex-shrink-0 px-8 py-3 bg-accent-500 text-white text-sm font-semibold rounded-xl hover:bg-accent-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-accent-500/20"
+                  className="w-full sm:w-auto flex-shrink-0 px-8 py-3.5 sm:py-3 bg-accent-500 text-white text-[15px] sm:text-sm font-semibold rounded-2xl sm:rounded-xl hover:bg-accent-600 disabled:opacity-40 disabled:cursor-not-allowed transition-all duration-200 shadow-lg shadow-accent-500/20"
                 >
                   {isSubmitting
                     ? (onScheduleSlide
@@ -2876,21 +2975,12 @@ export default function CreateJob({ isOpen, onClose, onJobCreated, initialDate, 
                           </div>
                                 {service.hasDuration !== false && (
                                 <div className="flex items-center space-x-1.5">
-                            <span className="text-xs text-gray-500">Time:</span>
-                            {editingDuration === service.id ? (
-                              <input
-                                type="number"
-                                defaultValue={service.customDuration}
-                                      onBlur={(e) => { updateService(service.id, 'customDuration', parseInt(e.target.value) || 0); setEditingDuration(null) }}
-                                      onKeyPress={(e) => e.key === 'Enter' && (e.currentTarget.blur())}
-                                      className="text-xs text-blue-600 bg-white border border-blue-300 rounded px-1.5 py-0.5 w-14"
-                                autoFocus
-                              />
-                            ) : (
-                                    <button onClick={() => setEditingDuration(service.id)} className="text-xs text-blue-600 underline cursor-pointer bg-transparent border-none hover:text-blue-700 transition-colors">
-                                {service.customDuration}min.
-                              </button>
-                            )}
+                            <DurationField
+                              variant="chip"
+                              value={Number(service.customDuration) || 0}
+                              onChange={(m) => updateService(service.id, 'customDuration', m)}
+                              label={service.title}
+                            />
                           </div>
                                 )}
                                 <button onClick={() => removeService(service.id)} className="text-gray-400 hover:text-red-600 transition-colors duration-150 ease-out p-1 rounded hover:bg-red-50 ml-1">

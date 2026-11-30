@@ -9,6 +9,7 @@ import {
   CalendarDaysIcon,
   ChatBubbleLeftEllipsisIcon,
   ClipboardDocumentIcon,
+  DocumentTextIcon,
   EyeIcon,
   MapPinIcon,
   MinusIcon,
@@ -18,6 +19,7 @@ import {
   UserIcon,
   XMarkIcon,
   ClockIcon,
+  ExclamationTriangleIcon,
 } from '@heroicons/react/24/outline'
 import { CheckIcon } from '@heroicons/react/24/solid'
 import { apiUrl } from '@/app/utils/api'
@@ -28,6 +30,7 @@ import ConfirmModal from '@/app/components/ConfirmModal'
 import DashedPickerTrigger from '@/app/components/DashedPickerTrigger'
 import AddClientInlineForm, { initialNewClientData, type NewClientData } from '@/app/components/AddClientInlineForm'
 import { fetchNearestRoutes, type NearestRouteRow } from '@/app/components/map/useMapData'
+import { fill } from '@/app/lib/pipeline'
 import {
   addDaysYmd,
   daysBetween,
@@ -38,10 +41,15 @@ import {
   todayYmd,
   weekRange,
   type OfferDate,
+  type OfferDelivery,
   type OfferItem,
   type OfferPrefill,
   type OfferRecord,
+  type OfferRequestContext,
 } from '@/app/lib/offers'
+import SendOfferDialog, { sentViaLabel, type SentInfo } from '@/app/components/offers/SendOfferDialog'
+
+type DoneState = { offer: OfferRecord; via: SentInfo['via'] | null; to: string | null }
 
 type ClientRow = {
   id: number
@@ -86,8 +94,12 @@ type Props = {
   prefill?: OfferPrefill
   lockClient?: boolean
   onCreated?: (offer: OfferRecord) => void
-  /** Edit an existing (not accepted) offer instead of creating one. */
+  /** Edit an existing draft or sent offer instead of creating one. */
   existing?: OfferRecord | null
+  /** Go straight back to where the builder was opened from after saving (no "sent" screen). */
+  closeOnSave?: boolean
+  /** The client's request, shown beside the builder so you can quote while reading it. */
+  context?: OfferRequestContext | null
 }
 
 const MAX_DAYS = 4
@@ -181,7 +193,7 @@ export default function CreateOfferModal(props: Props) {
   return createPortal(<OfferModalInner {...props} />, document.body)
 }
 
-function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, existing }: Props) {
+function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, existing, closeOnSave = false, context }: Props) {
   const { t, locale } = useAppI18n()
   const params = useParams()
   const companySlug = typeof params?.company === 'string'
@@ -193,6 +205,7 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
   const dayLocale = locale === 'da' ? 'da' : 'en'
   const today = todayYmd()
   const isEdit = !!existing
+  const isLive = existing?.status === 'sent'
 
   // ── Recipient ──
   const [clients, setClients] = useState<ClientRow[]>([])
@@ -225,10 +238,24 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
         lng: prefill.lng ?? null,
       }
     }
+    if (prefill?.fromThread) {
+      return {
+        id: -1,
+        name: prefill.firstName || prefill.clientName || '',
+        last_name: prefill.lastName || null,
+        email: prefill.email,
+        phone: prefill.phone,
+        address: prefill.address,
+        zip_code: prefill.zip_code,
+        city: prefill.city,
+        lat: prefill.lat ?? null,
+        lng: prefill.lng ?? null,
+      }
+    }
     return null
   })
   const [isAddingClient, setIsAddingClient] = useState(
-    () => !existing && !prefill?.clientId && (!!prefill?.address || !!prefill?.firstName || !!prefill?.leadId),
+    () => !existing && !prefill?.clientId && !prefill?.fromThread && (!!prefill?.address || !!prefill?.firstName || !!prefill?.leadId),
   )
   const [newClient, setNewClient] = useState<NewClientData>(() => ({
     ...initialNewClientData,
@@ -294,9 +321,14 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
   )
   const [draftValid, setDraftValid] = useState<string | null>(validUntil)
   const [showValid, setShowValid] = useState(false)
+  const [delivery, setDelivery] = useState<OfferDelivery>(existing?.delivery === 'pdf' ? 'pdf' : 'online')
   const [busy, setBusy] = useState<'draft' | 'send' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState<{ offer: OfferRecord; action: 'draft' | 'send'; emailed: string | null; emailError: string | null } | null>(null)
+  const [done, setDone] = useState<DoneState | null>(null)
+  // Saved while the builder is still open (Send saves first); later saves update it instead of creating another.
+  const [saved, setSaved] = useState<OfferRecord | null>(null)
+  const [sendOf, setSendOf] = useState<OfferRecord | null>(null)
+  const targetId = existing?.id ?? saved?.id ?? null
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
@@ -553,43 +585,47 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
       message: message.trim() || null,
       valid_until: validUntil,
       tax_rate: taxRate,
+      delivery,
     }
-    if (!isEdit && prefill?.leadId) payload.lead_id = prefill.leadId
-    if (action === 'send' && !email) payload.status = 'sent'
-    else if (!isEdit) payload.status = 'draft'
+    if (!targetId && prefill?.leadId) payload.lead_id = prefill.leadId
+    if (!targetId) payload.status = 'draft'
 
     try {
-      const res = await fetch(apiUrl(isEdit ? `/offers/${existing!.id}` : '/offers'), {
-        method: isEdit ? 'PATCH' : 'POST',
+      const res = await fetch(apiUrl(targetId ? `/offers/${targetId}` : '/offers'), {
+        method: targetId ? 'PATCH' : 'POST',
         headers: authHeaders(true),
         body: JSON.stringify(payload),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok || !data?.offer) throw new Error(data?.error || 'Could not save the offer')
-      let offer: OfferRecord = data.offer
-      let emailed: string | null = null
-      let emailError: string | null = null
-      if (action === 'send' && email) {
-        const sendRes = await fetch(apiUrl(`/offers/${offer.id}/send`), {
-          method: 'POST',
-          headers: authHeaders(true),
-          body: JSON.stringify({ to: email }),
-        })
-        const sendData = await sendRes.json().catch(() => ({}))
-        if (sendRes.ok && sendData?.offer) {
-          offer = sendData.offer
-          emailed = sendData.emailed || email
-        } else {
-          emailError = sendData?.error || 'Email could not be sent'
-        }
+      const offer: OfferRecord = data.offer
+      setSaved(offer)
+      if (action === 'send') {
+        setSendOf(offer)
+        return
       }
-      setDone({ offer, action, emailed, emailError })
       onCreated?.(offer)
+      if (closeOnSave) {
+        onClose()
+        return
+      }
+      setDone({ offer, via: null, to: null })
     } catch (e: any) {
       setError(e?.message || 'Could not save the offer')
     } finally {
       setBusy(null)
     }
+  }
+
+  const onSent = (offer: OfferRecord, info: SentInfo) => {
+    setSendOf(null)
+    setSaved(offer)
+    onCreated?.(offer)
+    if (closeOnSave) {
+      onClose()
+      return
+    }
+    setDone({ offer, via: info.via, to: info.to })
   }
 
   const link = done ? offerPublicHref(done.offer) : ''
@@ -618,14 +654,10 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
   // ── Render ──
   return (
     <>
-      <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/60 backdrop-blur-sm animate-fadeIn sm:items-center sm:p-4" onClick={onClose}>
-        <div
-          className="flex h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl animate-sheet-in-bottom pb-safe sm:h-auto sm:max-h-[96vh] sm:min-h-[720px] sm:rounded-3xl sm:animate-slideDown"
-          onClick={e => e.stopPropagation()}
-        >
+      <div className="fixed inset-0 z-[60] flex flex-col bg-gray-50 pb-safe animate-fadeIn" role="dialog" aria-modal="true">
           {/* Header */}
-          <div className="flex items-center justify-between border-b border-gray-100 bg-white p-5 sm:p-6">
-            <div className="flex min-w-0 items-start gap-3">
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
               {onDaysSlide && (
                 <button
                   type="button"
@@ -636,22 +668,26 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
                   <ArrowLeftIcon className="h-5 w-5 text-gray-600" />
                 </button>
               )}
-              <div className="min-w-0 space-y-0.5">
-                <h2 className="truncate text-2xl font-bold tracking-tight text-primary-800">
+              <div className="min-w-0">
+                <h2 className="truncate text-xl font-bold tracking-tight text-primary-800">
                   {done
                     ? `${t('app.offers.offer', 'Offer')} #${done.offer.number}`
                     : onDaysSlide
                       ? t('app.offers.suggestDays', 'Suggest days')
-                      : isEdit
-                        ? `${t('app.offers.editOffer', 'Edit offer')} #${existing!.number}`
+                      : isEdit || saved
+                        ? `${t('app.offers.editOffer', 'Edit offer')} #${(existing || saved)!.number}`
                         : t('app.offers.newOffer', 'New offer')}
                 </h2>
-                <p className="text-sm font-medium text-gray-500">
+                <p className="truncate text-sm font-medium text-gray-500">
                   {done
                     ? recipient?.name
                     : onDaysSlide
                       ? t('app.offers.suggestDaysSub', 'The client picks the one that suits them')
-                      : t('app.offers.newOfferSub', 'Quote a price and send a link')}
+                      : isLive
+                        ? fill(t('app.offers.liveSub', '{name} has version {n}'), { name: recipient?.name || existing!.recipient_name || '', n: existing!.version || 1 })
+                        : recipient?.name
+                          ? fill(t('app.offers.forName', 'For {name}'), { name: recipient.name })
+                          : t('app.offers.newOfferSub', 'Quote a price and send a link')}
                 </p>
               </div>
             </div>
@@ -665,6 +701,14 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
             </button>
           </div>
 
+          <div className="flex min-h-0 flex-1 justify-center gap-6 sm:px-6 sm:py-5">
+            <div className="flex min-h-0 w-full max-w-2xl flex-col overflow-hidden bg-white sm:rounded-2xl sm:border sm:border-gray-200 sm:shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+          {isLive && !done && (
+            <div className="flex shrink-0 items-start gap-2.5 border-b border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900 sm:px-6">
+              <ExclamationTriangleIcon className="mt-0.5 h-4 w-4 flex-shrink-0" />
+              <p>{t('app.offers.liveNotice', 'The client already has this offer. Changes show on their link straight away; send the update so they know. The version they have now is kept in the history.')}</p>
+            </div>
+          )}
           {done ? (
             <DoneView
               done={done}
@@ -676,6 +720,7 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
               total={money(Number(done.offer.total) || totals.total)}
               onCopy={copyLink}
               onShare={shareLink}
+              onSend={() => setSendOf(done.offer)}
               onClose={onClose}
               t={t}
             />
@@ -716,8 +761,18 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
                             </div>
                             <div className="min-w-0 flex-1">
                               <div className="truncate text-sm font-semibold text-gray-900">{clientName(selectedClient) || '—'}</div>
-                              <div className="mt-0.5 truncate text-xs text-gray-500">
-                                {[selectedClient.address && [selectedClient.address, selectedClient.city].filter(Boolean).join(', '), selectedClient.email].filter(Boolean).join(' · ') || t('app.offers.noContact', 'No address or email')}
+                              <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-gray-500">
+                                <span className="truncate">
+                                  {[selectedClient.address && [selectedClient.address, selectedClient.city].filter(Boolean).join(', '), selectedClient.email].filter(Boolean).join(' · ')}
+                                </span>
+                                {!selectedClient.email && (
+                                  <span
+                                    className="flex-shrink-0 rounded-md bg-amber-50 px-1.5 py-px font-semibold text-amber-700 ring-1 ring-amber-200"
+                                    title={t('app.offers.noEmailHint', 'You can add one when you send it, or send it yourself')}
+                                  >
+                                    {t('app.offers.noEmailChip', 'No email')}
+                                  </span>
+                                )}
                               </div>
                             </div>
                             {!lockClient && (
@@ -1180,47 +1235,97 @@ function OfferModalInner({ onClose, prefill, lockClient = false, onCreated, exis
                   </div>
                 ) : (
                   <div className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-                    <button
-                      type="button"
-                      onClick={() => { setDraftValid(validUntil); setShowValid(true) }}
-                      className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-gray-500 transition hover:text-gray-800"
-                    >
-                      <ClockIcon className="h-4 w-4 text-gray-400" />
-                      {isForever
-                        ? t('app.offers.forever', 'Forever')
-                        : validDays != null && validDays > 0
-                          ? `${t('app.offers.valid', 'Valid')} ${validDays} ${t('app.offers.days', 'days')}`
-                          : `${t('app.offers.validUntil', 'Valid until')} ${formatDay(validUntil!, dayLocale)}`}
-                    </button>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                       <button
                         type="button"
-                        onClick={() => void submit('draft')}
-                        disabled={!canSubmit}
-                        className="flex-1 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                        onClick={() => { setDraftValid(validUntil); setShowValid(true) }}
+                        className="inline-flex items-center gap-1.5 self-start text-sm font-medium text-gray-500 transition hover:text-gray-800"
                       >
-                        {busy === 'draft' ? '…' : isEdit ? t('app.offers.save', 'Save') : t('app.offers.saveDraft', 'Save draft')}
+                        <ClockIcon className="h-4 w-4 text-gray-400" />
+                        {isForever
+                          ? t('app.offers.forever', 'Forever')
+                          : validDays != null && validDays > 0
+                            ? `${t('app.offers.valid', 'Valid')} ${validDays} ${t('app.offers.days', 'days')}`
+                            : `${t('app.offers.validUntil', 'Valid until')} ${formatDay(validUntil!, dayLocale)}`}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void submit('send')}
-                        disabled={!canSubmit}
-                        className="flex-[2] rounded-xl bg-accent-500 px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-600 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                      <div
+                        className="flex rounded-full bg-gray-100 p-0.5 text-xs font-semibold"
+                        role="radiogroup"
+                        aria-label={t('app.offers.delivery', 'How the client answers')}
                       >
-                        {busy === 'send'
-                          ? t('app.offers.sending', 'Sending…')
-                          : recipient?.email
-                            ? t('app.offers.send', 'Send offer')
-                            : t('app.offers.createLink', 'Create link')}
-                      </button>
+                        {([
+                          ['online', t('app.offers.deliveryOnline', 'Pick online'), t('app.offers.deliveryOnlineHint', 'The client picks a day and accepts on the offer page')],
+                          ['pdf', t('app.offers.deliveryPdf', 'PDF'), t('app.offers.deliveryPdfHint', 'PDF attached, days listed — the client replies by email')],
+                        ] as [OfferDelivery, string, string][]).map(([key, label, hint]) => (
+                          <button
+                            key={key}
+                            type="button"
+                            role="radio"
+                            aria-checked={delivery === key}
+                            title={hint}
+                            onClick={() => setDelivery(key)}
+                            className={`rounded-full px-3 py-1 transition ${delivery === key ? 'bg-white text-primary-800 shadow-sm' : 'text-gray-500 hover:text-gray-800'}`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex flex-col items-stretch gap-1.5 sm:items-end">
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void submit('draft')}
+                          disabled={!canSubmit}
+                          className="flex-1 rounded-xl border border-gray-200 bg-white px-5 py-3 text-sm font-semibold text-gray-700 transition hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                        >
+                          {busy === 'draft'
+                            ? '…'
+                            : isLive
+                              ? t('app.offers.saveChanges', 'Save changes')
+                              : isEdit
+                                ? t('app.offers.save', 'Save')
+                                : t('app.offers.saveDraft', 'Save draft')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void submit('send')}
+                          disabled={!canSubmit}
+                          className="inline-flex flex-[2] items-center justify-center gap-2 rounded-xl bg-accent-500 px-7 py-3 text-sm font-semibold text-white transition-all hover:bg-accent-600 disabled:cursor-not-allowed disabled:opacity-40 sm:flex-none"
+                        >
+                          {busy === 'send'
+                            ? '…'
+                            : isLive
+                              ? t('app.offers.sendUpdate', 'Save and send update')
+                              : t('app.offers.sendDots', 'Send…')}
+                        </button>
+                      </div>
+                      {saved?.status === 'draft' && !busy && (
+                        <p className="text-center text-xs font-medium text-gray-500 sm:text-right">
+                          {fill(t('app.offers.savedNotSent', 'Saved as draft #{n} · not sent yet'), { n: saved.number })}
+                        </p>
+                      )}
                     </div>
                   </div>
                 )}
               </div>
             </>
           )}
-        </div>
+            </div>
+            {context && !done && <RequestAside context={context} />}
+          </div>
       </div>
+
+      {sendOf && (
+        <SendOfferDialog
+          offer={sendOf}
+          name={recipient?.name || sendOf.recipient_name || ''}
+          update={sendOf.status === 'sent'}
+          fallbackEmail={recipient?.email}
+          onClose={() => setSendOf(null)}
+          onSent={onSent}
+        />
+      )}
 
       <ConfirmModal
         isOpen={showValid}
@@ -1282,10 +1387,11 @@ function DoneView({
   total,
   onCopy,
   onShare,
+  onSend,
   onClose,
   t,
 }: {
-  done: { offer: OfferRecord; action: 'draft' | 'send'; emailed: string | null; emailError: string | null }
+  done: DoneState
   link: string
   copied: boolean
   canShare: boolean
@@ -1294,21 +1400,54 @@ function DoneView({
   total: string
   onCopy: () => void
   onShare: () => void
+  onSend: () => void
   onClose: () => void
   t: ReturnType<typeof useAppI18n>['t']
 }) {
-  const title = done.emailed
-    ? t('app.offers.sentTitle', 'Offer sent')
-    : done.action === 'draft'
-      ? t('app.offers.savedTitle', 'Draft saved')
-      : t('app.offers.readyTitle', 'Offer ready')
-  const sub = done.emailed
-    ? `${t('app.offers.emailedTo', 'Emailed to')} ${done.emailed}`
-    : done.action === 'draft'
-      ? t('app.offers.draftSub', 'Send it whenever you are ready')
-      : t('app.offers.shareSub', 'Share the link with your client')
+  const draft = !done.via
+  const title = draft
+    ? t('app.offers.savedTitle', 'Draft saved')
+    : done.via === 'email'
+      ? t('app.offers.sentTitle', 'Offer sent')
+      : t('app.offers.markedTitle', 'Marked as sent')
+  const sub = draft
+    ? t('app.offers.draftNotSent', 'Not sent yet. The client hasn’t got it.')
+    : sentViaLabel(t, done.via, done.to)
   const smsHref = phone ? `sms:${phone.replace(/\s+/g, '')}?&body=${encodeURIComponent(link)}` : null
   const tile = 'flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-gray-200 bg-white py-3.5 text-xs font-semibold text-gray-700 shadow-sm transition hover:border-gray-300 hover:shadow-md'
+
+  if (draft) {
+    return (
+      <>
+        <div className="min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-white to-gray-50/50 px-5 py-8 sm:px-6">
+          <div className="mx-auto max-w-sm text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full border-2 border-dashed border-gray-300 bg-white">
+              <DocumentTextIcon className="h-7 w-7 text-gray-400" />
+            </div>
+            <h3 className="mt-5 text-xl font-bold text-gray-900">{title}</h3>
+            <p className="mt-1 text-sm text-gray-500">{sub}</p>
+            <p className="mt-4 text-3xl font-bold tabular-nums text-gray-900">{total}</p>
+          </div>
+        </div>
+        <div className="flex flex-shrink-0 gap-2 border-t border-gray-100 bg-white px-5 py-4 sm:px-6">
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex-1 rounded-xl border border-gray-200 bg-white py-3 text-sm font-semibold text-gray-800 transition hover:bg-gray-50"
+          >
+            {t('app.offers.done', 'Done')}
+          </button>
+          <button
+            type="button"
+            onClick={onSend}
+            className="flex-[2] rounded-xl bg-accent-500 py-3 text-sm font-semibold text-white transition hover:bg-accent-600"
+          >
+            {t('app.offers.sendDots', 'Send…')}
+          </button>
+        </div>
+      </>
+    )
+  }
 
   return (
     <>
@@ -1320,12 +1459,6 @@ function DoneView({
           <h3 className="mt-5 text-xl font-bold text-gray-900">{title}</h3>
           <p className="mt-1 text-sm text-gray-500">{sub}</p>
           <p className="mt-4 text-3xl font-bold tabular-nums text-gray-900">{total}</p>
-
-          {done.emailError && (
-            <p className="mt-4 rounded-xl bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 ring-1 ring-amber-200">
-              {done.emailError}. {t('app.offers.shareInstead', 'Share the link instead.')}
-            </p>
-          )}
 
           <div className="mt-6 flex items-center gap-2 rounded-2xl border border-gray-200 bg-white p-1.5 pl-4">
             <span className="min-w-0 flex-1 truncate text-left text-sm text-gray-600">{link.replace(/^https?:\/\//, '')}</span>
@@ -1360,7 +1493,7 @@ function DoneView({
               <EyeIcon className="h-5 w-5 text-accent-600" />
               {t('app.offers.preview', 'Preview')}
             </a>
-            <a href={companySlug ? `/${companySlug}/offers/${done.offer.id}` : `/offers/${done.offer.id}`} className={tile}>
+            <a href={`${companySlug ? `/${companySlug}` : ''}/pipeline?offer=${done.offer.id}`} className={tile}>
               <ArrowTopRightOnSquareIcon className="h-5 w-5 text-accent-600" />
               {t('app.offers.open', 'Open')}
             </a>
@@ -1377,5 +1510,30 @@ function DoneView({
         </button>
       </div>
     </>
+  )
+}
+
+function RequestAside({ context }: { context: OfferRequestContext }) {
+  const { t } = useAppI18n()
+  const fields = context.fields || []
+  return (
+    <aside className="hidden w-80 shrink-0 overflow-y-auto lg:block xl:w-96">
+      <div className="rounded-2xl border border-gray-200 bg-white p-4 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-gray-400">
+          {fill(t('app.offers.theirRequest', '{name}’s request'), { name: context.name })}
+        </p>
+        {context.text && <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-gray-900">{context.text}</p>}
+        {fields.length > 0 && (
+          <dl className={`space-y-2.5 text-sm ${context.text ? 'mt-3 border-t border-gray-100 pt-3' : 'mt-2'}`}>
+            {fields.map((f, i) => (
+              <div key={i} className="min-w-0">
+                <dt className="text-[11px] font-medium uppercase tracking-wide text-gray-400">{f.label}</dt>
+                <dd className="mt-0.5 whitespace-pre-wrap break-words text-gray-800">{f.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </aside>
   )
 }

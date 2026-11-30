@@ -77,8 +77,41 @@ router.get('/', async (req, res) => {
     let itemsByGroup = {};
     if (includeItems) {
       const itemsRes = await pool.query(
-        `SELECT s.*
+        `WITH job_usage AS (
+           SELECT
+             js.service_id,
+             COUNT(DISTINCT j.id)::int AS job_count,
+             COUNT(DISTINCT j.id) FILTER (WHERE j.status = 'scheduled')::int AS upcoming_count,
+             to_char(MAX(NULLIF(TRIM(j.scheduled_date::text), '')::date)
+               FILTER (WHERE j.status = 'completed'), 'YYYY-MM-DD') AS last_used_date,
+             COALESCE(SUM(COALESCE(js.custom_price, sv.price, 0) * COALESCE(js.quantity, 1))
+               FILTER (
+                 WHERE j.status = 'completed'
+                   AND NULLIF(TRIM(j.scheduled_date::text), '')::date >= CURRENT_DATE - INTERVAL '365 days'
+               ), 0)::float AS revenue_12m
+           FROM job_services js
+           JOIN jobs j ON j.id = js.job_id AND j.company_id = $1
+           JOIN services sv ON sv.id = js.service_id
+           WHERE j.status NOT IN ('cancelled', 'deleted')
+           GROUP BY js.service_id
+         ),
+         sub_usage AS (
+           SELECT rjs.service_id, COUNT(DISTINCT rj.id)::int AS subscription_count
+           FROM recurring_job_services rjs
+           JOIN recurring_jobs rj ON rj.id = rjs.recurring_job_id
+           WHERE rj.company_id = $1 AND rj.is_active = TRUE
+           GROUP BY rjs.service_id
+         )
+         SELECT
+           s.*,
+           COALESCE(ju.job_count, 0) AS job_count,
+           COALESCE(ju.upcoming_count, 0) AS upcoming_count,
+           ju.last_used_date,
+           COALESCE(ju.revenue_12m, 0) AS revenue_12m,
+           COALESCE(su.subscription_count, 0) AS subscription_count
          FROM services s
+         LEFT JOIN job_usage ju ON ju.service_id = s.id
+         LEFT JOIN sub_usage su ON su.service_id = s.id
          WHERE s.company_id = $1
            AND s.archived_at IS NULL
            AND COALESCE(s.is_system, FALSE) = FALSE
@@ -162,15 +195,14 @@ router.put('/:id', async (req, res) => {
       return res.status(404).json({ error: 'Group not found' });
     }
     const row = existing.rows[0];
-    if (row.is_system || row.key === SYSTEM_SERVICES_GROUP_KEY) {
-      return res.status(400).json({ error: 'The default Services group cannot be changed' });
-    }
+    const isSystem = row.is_system || row.key === SYSTEM_SERVICES_GROUP_KEY;
 
-    const name = req.body?.name != null ? String(req.body.name).trim() : row.name;
+    const name = req.body?.name != null ? String(req.body.name).trim().slice(0, 80) : row.name;
     if (!name) return res.status(400).json({ error: 'Name is required' });
 
+    // The default group can be renamed, but its fields stay price + duration.
     let meta = row.meta_fields;
-    if (req.body?.meta_fields !== undefined) {
+    if (!isSystem && req.body?.meta_fields !== undefined) {
       meta = normalizeMetaFields(req.body.meta_fields);
     }
 

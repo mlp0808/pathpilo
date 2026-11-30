@@ -1169,6 +1169,17 @@ async function seedPipeline(db, { companyId, userId, T, now, people, recentJoine
     returning: 'id',
     casts: { items: 'jsonb', proposed_dates: 'jsonb' },
   });
+  // Columns added by the offers route's schema check; a fresh database may not have them yet.
+  await db.query('SAVEPOINT offer_sent_via');
+  try {
+    await db.query(
+      `UPDATE offers SET sent_via = 'email', sent_to = contact_email, last_sent_at = sent_at
+       WHERE company_id = $1 AND sent_at IS NOT NULL AND contact_email IS NOT NULL`,
+      [companyId]
+    );
+  } catch {
+    await db.query('ROLLBACK TO SAVEPOINT offer_sent_via');
+  }
 
   for (let i = 0; i < offerPlans.length; i++) {
     const op = offerPlans[i];

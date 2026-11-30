@@ -12,6 +12,7 @@ const {
   deleteFutureNonCompletedJobsForClient,
 } = require('../utils/subscriptionStopCleanup');
 const { ensureItemCatalogSchema } = require('../utils/itemCatalogSchema');
+const { computeArrivals } = require('../utils/jobArrivals');
 
 const SECURE_NOTE_MAX_LENGTH = 10000;
 
@@ -170,15 +171,59 @@ router.get('/', authenticateToken, async (req, res) => {
       String(req.query.include_deleted || '').toLowerCase() === 'true';
 
     const result = await pool.query(`
+      WITH job_stats AS (
+        SELECT
+          j.client_id,
+          COUNT(DISTINCT j.id) FILTER (WHERE j.status != 'cancelled')::int AS job_count,
+          MAX(j.scheduled_date) FILTER (WHERE j.status != 'cancelled') AS last_job_date,
+          COUNT(*) FILTER (WHERE j.status = 'completed')::int AS completed_count,
+          to_char(MAX(NULLIF(TRIM(j.scheduled_date::text), '')::date) FILTER (WHERE j.status = 'completed'), 'YYYY-MM-DD') AS last_visit_date,
+          to_char(MIN(NULLIF(TRIM(j.scheduled_date::text), '')::date) FILTER (
+            WHERE j.status = 'scheduled' AND NULLIF(TRIM(j.scheduled_date::text), '')::date >= CURRENT_DATE
+          ), 'YYYY-MM-DD') AS next_visit_date
+        FROM jobs j
+        WHERE j.company_id = $1
+          AND COALESCE(j.job_kind, 'standard') <> 'cancellation_fee'
+        GROUP BY j.client_id
+      ),
+      sub_stats AS (
+        SELECT client_id, COUNT(*)::int AS active_subscriptions
+        FROM recurring_jobs
+        WHERE company_id = $1 AND is_active = TRUE AND paused_at IS NULL
+        GROUP BY client_id
+      ),
+      invoice_stats AS (
+        SELECT client_id,
+          COALESCE(SUM(total - COALESCE(paid_amount, 0)), 0)::float AS outstanding_amount,
+          COUNT(*) FILTER (WHERE due_date < CURRENT_DATE)::int AS overdue_count
+        FROM invoices
+        WHERE company_id = $1 AND status = 'sent'
+        GROUP BY client_id
+      ),
+      note_stats AS (
+        SELECT entity_id AS client_id, COUNT(*)::int AS note_count
+        FROM secure_notes
+        WHERE company_id = $1 AND entity_type = 'client'
+        GROUP BY entity_id
+      )
       SELECT
         c.*,
-        COUNT(DISTINCT j.id) as job_count,
-        MAX(j.scheduled_date) as last_job_date
+        COALESCE(js.job_count, 0) AS job_count,
+        js.last_job_date,
+        COALESCE(js.completed_count, 0) AS completed_count,
+        js.last_visit_date,
+        js.next_visit_date,
+        COALESCE(ss.active_subscriptions, 0) AS active_subscriptions,
+        COALESCE(inv.outstanding_amount, 0) AS outstanding_amount,
+        COALESCE(inv.overdue_count, 0) AS overdue_count,
+        COALESCE(ns.note_count, 0) AS note_count
       FROM clients c
-      LEFT JOIN jobs j ON c.id = j.client_id AND j.status != 'cancelled'
+      LEFT JOIN job_stats js ON js.client_id = c.id
+      LEFT JOIN sub_stats ss ON ss.client_id = c.id
+      LEFT JOIN invoice_stats inv ON inv.client_id = c.id
+      LEFT JOIN note_stats ns ON ns.client_id = c.id
       WHERE c.company_id = $1
       ${includeDeleted ? '' : 'AND c.deleted_at IS NULL'}
-      GROUP BY c.id
       ORDER BY c.name ASC, c.last_name ASC
     `, [companyId]);
 
@@ -258,6 +303,7 @@ router.post('/', authenticateToken, async (req, res) => {
       lat,
       lng,
       company_number,
+      contact_name,
       state,
       billing_address,
       billing_zip_code,
@@ -285,17 +331,18 @@ router.post('/', authenticateToken, async (req, res) => {
     const clientState = normalizeState(companyCountry, state) || null;
     const clientBillingState = normalizeState(companyCountry, billing_state) || null;
     const orNull = (v) => (typeof v === 'string' ? v.trim() || null : v ?? null);
+    const isCompany = client_type === 'company';
 
     const result = await pool.query(`
       INSERT INTO clients
-      (company_id, name, last_name, client_type, address, zip_code, city, email, phone, lat, lng, company_number, state,
+      (company_id, name, last_name, client_type, address, zip_code, city, email, phone, lat, lng, company_number, contact_name, state,
        billing_address, billing_zip_code, billing_city, billing_state, billing_email, billing_phone)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING *
     `, [
       companyId,
       name,
-      last_name,
+      isCompany ? null : (last_name || null),
       client_type,
       address,
       zip_code,
@@ -304,7 +351,8 @@ router.post('/', authenticateToken, async (req, res) => {
       phone,
       lat || null,
       lng || null,
-      company_number || null,
+      isCompany ? (company_number || null) : null,
+      isCompany ? orNull(contact_name) : null,
       clientState,
       orNull(billing_address),
       orNull(billing_zip_code),
@@ -1100,6 +1148,274 @@ router.get('/:clientId/subscriptions', authenticateToken, async (req, res) => {
   } catch (error) {
     console.error('Error fetching subscriptions:', error);
     res.status(500).json({ error: 'Failed to fetch subscriptions: ' + error.message });
+  }
+});
+
+// GET /api/clients/:clientId/overview - Everything going on with one client:
+// visit stats, money, next/recent visits, top services, team and open offers.
+router.get('/:clientId/overview', authenticateToken, async (req, res) => {
+  try {
+    const companyAccess = getActiveCompanyId(req);
+    if (companyAccess.error) {
+      return res.status(companyAccess.status).json({ error: companyAccess.error });
+    }
+    const companyId = companyAccess.companyId;
+    const clientId = parseInt(req.params.clientId, 10);
+    if (!Number.isFinite(clientId)) return res.status(400).json({ error: 'Invalid client id' });
+
+    const clientCheck = await pool.query(
+      'SELECT id FROM clients WHERE id = $1 AND company_id = $2',
+      [clientId, companyId]
+    );
+    if (clientCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Client not found' });
+    }
+
+    const jobValues = `
+      WITH jv AS (
+        SELECT
+          j.id, j.status, j.assigned_user_id, j.invoice_id, j.note, j.title,
+          j.scheduled_time_from, j.scheduled_time_to,
+          NULLIF(TRIM(j.scheduled_date::text), '')::date AS d,
+          COALESCE(SUM(COALESCE(js.custom_price, s.price, 0) * COALESCE(js.quantity, 1)), 0)::float AS value,
+          COALESCE(SUM(COALESCE(js.custom_duration_minutes, s.duration_minutes, 0)), 0)::int AS minutes,
+          COUNT(js.id)::int AS line_count
+        FROM jobs j
+        LEFT JOIN job_services js ON js.job_id = j.id
+        LEFT JOIN services s ON s.id = js.service_id
+        WHERE j.client_id = $1 AND j.company_id = $2
+          AND j.status IN ('completed', 'scheduled')
+          AND COALESCE(j.job_kind, 'standard') <> 'cancellation_fee'
+        GROUP BY j.id
+      )`;
+
+    const jobListSelect = `
+      SELECT jv.id, jv.status, jv.title, jv.note, jv.value, jv.minutes, jv.invoice_id,
+        to_char(jv.d, 'YYYY-MM-DD') AS date,
+        to_char(jv.scheduled_time_from, 'HH24:MI') AS time_from,
+        to_char(jv.scheduled_time_to, 'HH24:MI') AS time_to,
+        jv.assigned_user_id,
+        NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS assigned_name
+      FROM jv
+      LEFT JOIN users u ON u.id = jv.assigned_user_id`;
+
+    const [statsRes, monthlyRes, upcomingRes, recentRes, servicesRes, teamRes, invoiceRes, offersRes, gapsRes] =
+      await Promise.all([
+        pool.query(
+          `${jobValues}
+           SELECT
+             COUNT(*) FILTER (WHERE status = 'completed')::int AS completed_count,
+             COUNT(*) FILTER (WHERE status = 'scheduled' AND d >= CURRENT_DATE)::int AS upcoming_count,
+             COUNT(*) FILTER (WHERE status = 'scheduled' AND d < CURRENT_DATE)::int AS past_open_count,
+             COALESCE(SUM(value) FILTER (WHERE status = 'completed'), 0)::float AS revenue_total,
+             COALESCE(SUM(value) FILTER (WHERE status = 'completed' AND d >= CURRENT_DATE - INTERVAL '365 days'), 0)::float AS revenue_12m,
+             COALESCE(SUM(value) FILTER (
+               WHERE status = 'completed'
+                 AND d >= CURRENT_DATE - INTERVAL '730 days'
+                 AND d < CURRENT_DATE - INTERVAL '365 days'
+             ), 0)::float AS revenue_prev_12m,
+             COALESCE(SUM(value) FILTER (WHERE status = 'scheduled' AND d >= CURRENT_DATE), 0)::float AS booked_value,
+             AVG(value) FILTER (WHERE status = 'completed' AND value > 0)::float AS avg_value,
+             AVG(minutes) FILTER (WHERE status = 'completed' AND minutes > 0)::float AS avg_minutes,
+             to_char(MIN(d) FILTER (WHERE status = 'completed'), 'YYYY-MM-DD') AS first_visit,
+             to_char(MAX(d) FILTER (WHERE status = 'completed'), 'YYYY-MM-DD') AS last_visit,
+             COUNT(*) FILTER (WHERE status = 'completed' AND invoice_id IS NULL AND line_count > 0)::int AS unbilled_count,
+             COALESCE(SUM(value) FILTER (WHERE status = 'completed' AND invoice_id IS NULL), 0)::float AS unbilled_amount
+           FROM jv`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `${jobValues}
+           SELECT to_char(date_trunc('month', d), 'YYYY-MM') AS month,
+             COUNT(*)::int AS visits,
+             COALESCE(SUM(value), 0)::float AS revenue
+           FROM jv
+           WHERE status = 'completed'
+             AND d >= (date_trunc('month', CURRENT_DATE) - INTERVAL '11 months')::date
+           GROUP BY 1
+           ORDER BY 1`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `${jobValues}
+           ${jobListSelect}
+           WHERE jv.status = 'scheduled' AND jv.d >= CURRENT_DATE
+           ORDER BY jv.d ASC, jv.scheduled_time_from ASC NULLS LAST
+           LIMIT 5`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `${jobValues}
+           ${jobListSelect}
+           WHERE jv.status = 'completed'
+           ORDER BY jv.d DESC NULLS LAST, jv.id DESC
+           LIMIT 6`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `SELECT COALESCE(NULLIF(TRIM(js.custom_title), ''), s.title, 'Item') AS title,
+             COUNT(DISTINCT j.id)::int AS count,
+             COALESCE(SUM(COALESCE(js.custom_price, s.price, 0) * COALESCE(js.quantity, 1)), 0)::float AS revenue
+           FROM job_services js
+           JOIN jobs j ON j.id = js.job_id
+           LEFT JOIN services s ON s.id = js.service_id
+           WHERE j.client_id = $1 AND j.company_id = $2 AND j.status = 'completed'
+             AND COALESCE(j.job_kind, 'standard') <> 'cancellation_fee'
+           GROUP BY 1
+           ORDER BY count DESC, revenue DESC
+           LIMIT 4`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `SELECT u.id, NULLIF(TRIM(CONCAT(u.first_name, ' ', u.last_name)), '') AS name, COUNT(*)::int AS visits
+           FROM jobs j
+           JOIN users u ON u.id = j.assigned_user_id
+           WHERE j.client_id = $1 AND j.company_id = $2 AND j.status = 'completed'
+           GROUP BY u.id
+           ORDER BY visits DESC
+           LIMIT 3`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `SELECT
+             COALESCE(SUM(total - COALESCE(paid_amount, 0)) FILTER (WHERE status = 'sent'), 0)::float AS outstanding,
+             COUNT(*) FILTER (WHERE status = 'sent')::int AS open_count,
+             COUNT(*) FILTER (WHERE status = 'sent' AND due_date < CURRENT_DATE)::int AS overdue_count,
+             COALESCE(SUM(total - COALESCE(paid_amount, 0)) FILTER (WHERE status = 'sent' AND due_date < CURRENT_DATE), 0)::float AS overdue_amount,
+             COUNT(*) FILTER (WHERE status = 'draft')::int AS draft_count,
+             COALESCE(SUM(total) FILTER (WHERE status = 'paid'), 0)::float AS paid_total,
+             AVG(EXTRACT(EPOCH FROM (paid_at - COALESCE(sent_at, issue_date::timestamp))) / 86400)
+               FILTER (WHERE status = 'paid' AND paid_at IS NOT NULL)::float AS avg_days_to_pay
+           FROM invoices
+           WHERE client_id = $1 AND company_id = $2`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `SELECT id, title, status, price::float AS price, offer_number,
+             to_char(valid_until, 'YYYY-MM-DD') AS valid_until, sent_at, viewed_at, accepted_at, created_at
+           FROM offers
+           WHERE client_id = $1 AND company_id = $2
+             AND archived_at IS NULL
+             AND (
+               status IN ('draft', 'sent')
+               OR (status = 'accepted' AND COALESCE(accepted_at, created_at) >= NOW() - INTERVAL '365 days')
+             )
+           ORDER BY CASE WHEN status = 'accepted' THEN 1 ELSE 0 END, COALESCE(accepted_at, created_at) DESC
+           LIMIT 4`,
+          [clientId, companyId]
+        ),
+        pool.query(
+          `${jobValues}
+           SELECT to_char(d, 'YYYY-MM-DD') AS d
+           FROM jv
+           WHERE status = 'completed' AND d >= CURRENT_DATE - INTERVAL '365 days' AND d <= CURRENT_DATE
+           GROUP BY d
+           ORDER BY d`,
+          [clientId, companyId]
+        ),
+      ]);
+
+    // Five-week calendar from Monday of this week: this client's visits plus
+    // how loaded the whole company is each day.
+    const [calJobsRes, calLoadRes, calStartRes] = await Promise.all([
+      pool.query(
+        `${jobValues}
+         ${jobListSelect}
+         WHERE jv.d >= date_trunc('week', CURRENT_DATE)::date
+           AND jv.d < date_trunc('week', CURRENT_DATE)::date + 35
+         ORDER BY jv.d ASC, jv.scheduled_time_from ASC NULLS LAST`,
+        [clientId, companyId]
+      ),
+      pool.query(
+        `SELECT to_char(x.d, 'YYYY-MM-DD') AS date,
+           COUNT(*)::int AS jobs,
+           COUNT(DISTINCT x.assigned_user_id)::int AS workers,
+           COALESCE(SUM(x.minutes), 0)::int AS minutes
+         FROM (
+           SELECT j.assigned_user_id, NULLIF(TRIM(j.scheduled_date::text), '')::date AS d,
+             (SELECT COALESCE(SUM(COALESCE(js.custom_duration_minutes, s.duration_minutes, 0)), 0)
+                FROM job_services js LEFT JOIN services s ON s.id = js.service_id WHERE js.job_id = j.id) AS minutes
+           FROM jobs j
+           WHERE j.company_id = $1
+             AND lower(coalesce(j.status::text, '')) NOT IN ('cancelled', 'deleted')
+             AND COALESCE(j.job_kind, 'standard') <> 'cancellation_fee'
+             AND NULLIF(TRIM(j.scheduled_date::text), '')::date >= date_trunc('week', CURRENT_DATE)::date
+             AND NULLIF(TRIM(j.scheduled_date::text), '')::date < date_trunc('week', CURRENT_DATE)::date + 35
+         ) x
+         GROUP BY x.d`,
+        [companyId]
+      ),
+      pool.query(`SELECT to_char(date_trunc('week', CURRENT_DATE), 'YYYY-MM-DD') AS start,
+                         to_char(date_trunc('week', CURRENT_DATE)::date + 34, 'YYYY-MM-DD') AS "end",
+                         to_char(CURRENT_DATE, 'YYYY-MM-DD') AS today`),
+    ]);
+    const cal = calStartRes.rows[0];
+    let arrivals = new Map();
+    const calUserIds = [...new Set(calJobsRes.rows.map((j) => Number(j.assigned_user_id)).filter(Number.isFinite))];
+    if (calUserIds.length) {
+      try {
+        arrivals = await computeArrivals(pool, companyId, cal.start, cal.end, { userIds: calUserIds });
+      } catch (e) {
+        console.warn('[client overview] arrival estimate skipped:', e?.message || e);
+      }
+    }
+
+    const jobIds = [...upcomingRes.rows, ...recentRes.rows, ...calJobsRes.rows].map((j) => j.id);
+    const linesByJob = {};
+    if (jobIds.length) {
+      const lines = await pool.query(
+        `SELECT js.job_id, COALESCE(NULLIF(TRIM(js.custom_title), ''), s.title) AS title
+         FROM job_services js
+         LEFT JOIN services s ON s.id = js.service_id
+         WHERE js.job_id = ANY($1::int[])
+         ORDER BY js.id ASC`,
+        [jobIds]
+      );
+      for (const row of lines.rows) {
+        if (!linesByJob[row.job_id]) linesByJob[row.job_id] = [];
+        if (row.title) linesByJob[row.job_id].push(row.title);
+      }
+    }
+    const withLines = (rows) =>
+      rows.map((j) => ({ ...j, services: linesByJob[j.id] || [], eta: arrivals.get(Number(j.id)) || null }));
+
+    // Typical gap between visits over the last year (median, in days).
+    const dates = gapsRes.rows.map((r) => new Date(`${r.d}T12:00:00Z`).getTime());
+    const gaps = [];
+    for (let i = 1; i < dates.length; i++) gaps.push(Math.round((dates[i] - dates[i - 1]) / 86400000));
+    gaps.sort((a, b) => a - b);
+    const cadenceDays = gaps.length >= 2 ? gaps[Math.floor(gaps.length / 2)] : null;
+
+    const byMonth = new Map(monthlyRes.rows.map((r) => [r.month, r]));
+    const monthly = [];
+    const now = new Date();
+    for (let i = 11; i >= 0; i--) {
+      const dt = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      const key = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
+      const row = byMonth.get(key);
+      monthly.push({ month: key, visits: row ? row.visits : 0, revenue: row ? row.revenue : 0 });
+    }
+
+    res.json({
+      stats: { ...statsRes.rows[0], cadence_days: cadenceDays },
+      invoices: invoiceRes.rows[0],
+      monthly,
+      upcoming: withLines(upcomingRes.rows),
+      recent: withLines(recentRes.rows),
+      calendar: {
+        start: cal.start,
+        today: cal.today,
+        days: 35,
+        jobs: withLines(calJobsRes.rows),
+        load: calLoadRes.rows,
+      },
+      top_services: servicesRes.rows,
+      team: teamRes.rows,
+      offers: offersRes.rows,
+    });
+  } catch (error) {
+    console.error('Error fetching client overview:', error);
+    res.status(500).json({ error: 'Failed to fetch client overview' });
   }
 });
 

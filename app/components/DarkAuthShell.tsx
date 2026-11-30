@@ -1,3 +1,6 @@
+import Image from 'next/image'
+import Link from 'next/link'
+
 /**
  * Dark teal gradient shell shared by registration and setup wizard.
  * Matches the marketing site hero — without the dot grid overlay.
@@ -18,6 +21,25 @@ export default function DarkAuthShell({ children }: { children: React.ReactNode 
         aria-hidden
       />
       <div className="relative z-10">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * Logo pinned as a header near the top, content centred in the space below.
+ * The logo keeps the same distance from the top however tall the content is.
+ */
+export function AuthFrame({ children, className = 'max-w-sm' }: { children: React.ReactNode; className?: string }) {
+  return (
+    <div className="flex min-h-[100dvh] flex-col px-5 pt-safe pb-safe sm:px-6">
+      <header className="flex shrink-0 justify-center pt-7 sm:pt-10">
+        <Link href="/" className="inline-flex">
+          <Image src="/images/brand/logo-header-white.png" alt="PathPilo" width={160} height={50} priority className="h-8 w-auto sm:h-9" />
+        </Link>
+      </header>
+      <main className="flex flex-1 items-center justify-center py-8 sm:py-10">
+        <div className={`w-full ${className}`}>{children}</div>
+      </main>
     </div>
   )
 }

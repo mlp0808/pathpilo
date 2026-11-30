@@ -210,8 +210,12 @@ function enqueueResendSend(sendFn) {
   return run;
 }
 
+/**
+ * `forceReplyTo` keeps `replyTo` even when the company has its own reply-to
+ * address (conversation emails must come back to the inbound address).
+ */
 async function sendEmail(options) {
-  let { to, cc, from, fromName, replyTo, subject, text, html, attachments, companyId, skipFooter } = options;
+  let { to, cc, from, fromName, replyTo, subject, text, html, attachments, companyId, skipFooter, forceReplyTo, headers } = options;
 
   const cid = normalizeCompanyIdForEmail(companyId);
   const blockedBecause = await outboundBlockReason({ companyId: cid, emails: [to, cc] });
@@ -227,7 +231,7 @@ async function sendEmail(options) {
     try {
       const ctx = await fetchCompanyEmailContext(cid);
       if (ctx) {
-        if (ctx.replyTo) replyTo = ctx.replyTo;
+        if (ctx.replyTo && !(forceReplyTo && replyTo)) replyTo = ctx.replyTo;
         footerContact = ctx.contactEmail;
         footerCompanyName = ctx.companyName;
         footerCountryCode = ctx.countryCode || 'US';
@@ -276,7 +280,9 @@ async function sendEmail(options) {
           text: text || undefined,
           html: html || undefined,
           attachments: att.length ? att : undefined,
-          replyTo: replyTo || undefined,
+          // The v2 SDK posts the payload as-is; the API field is snake_case.
+          reply_to: replyTo || undefined,
+          headers: headers && Object.keys(headers).length ? headers : undefined,
         });
         if (result.error) {
           console.error('❌ [email] Resend error:', result.error.message || result.error);
@@ -300,6 +306,7 @@ async function sendEmail(options) {
     html,
     attachments,
     replyTo: replyTo || undefined,
+    headers: headers || undefined,
   };
   try {
     const info = await emailTransporter.client.sendMail(mailOptions);
