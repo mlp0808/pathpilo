@@ -146,13 +146,13 @@ export default function UserSettingsPage() {
     )
   }
 
-  const rightInput = 'w-56 text-right'
+  const rightInput = 'w-full sm:w-56 sm:text-right'
 
   const saveLabel = t('settings.user.save', 'Save Changes')
   const savingLabel = t('settings.user.saving', 'Saving...')
 
   return (
-    <div className="px-6 py-8 pb-16">
+    <div className="pb-16 pt-2 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-2xl">
         <SettingsHeader
           title={t('settings.user.title', 'User Settings')}
@@ -205,6 +205,7 @@ export default function UserSettingsPage() {
           >
             <SettingsRow
               htmlFor="firstName"
+              stack={isEditing}
               title={t('settings.user.firstName', 'First name')}
               control={
                 isEditing ? (
@@ -224,6 +225,7 @@ export default function UserSettingsPage() {
             />
             <SettingsRow
               htmlFor="lastName"
+              stack={isEditing}
               title={t('settings.user.lastName', 'Last name')}
               control={
                 isEditing ? (
@@ -243,6 +245,7 @@ export default function UserSettingsPage() {
             />
             <SettingsRow
               htmlFor="email"
+              stack={isEditing}
               title={t('settings.user.email', 'Email address')}
               control={
                 isEditing ? (
@@ -282,7 +285,7 @@ export default function UserSettingsPage() {
                     setFormData((prev) => ({ ...prev, languageCode: e.target.value === 'da' ? 'da' : 'en' }))
                   }
                   disabled={!isEditing}
-                  className="w-40"
+                  className="w-36 sm:w-40"
                 >
                   <option value="en">{t('settings.user.language.en', 'English')}</option>
                   <option value="da">{t('settings.user.language.da', 'Danish')}</option>

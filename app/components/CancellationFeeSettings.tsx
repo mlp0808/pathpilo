@@ -158,6 +158,7 @@ export default function CancellationFeeSettings() {
           />
           <SettingsRow
             htmlFor="cancellation-fee-title"
+            stack
             title={t('app.items.feeName', 'Fee name')}
             description={t('app.items.feeNameHint', 'The line text your client sees on the invoice.')}
             control={
@@ -189,7 +190,7 @@ export default function CancellationFeeSettings() {
                   setDraftPrice(e.target.value)
                   setDirty(true)
                 }}
-                className="w-full sm:w-32"
+                className="w-28 sm:w-32"
               />
             }
           />

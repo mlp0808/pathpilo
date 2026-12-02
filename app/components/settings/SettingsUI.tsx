@@ -37,13 +37,13 @@ export function SettingsHeader({
   action?: ReactNode
 }) {
   return (
-    <header className="mb-10">
+    <header className="mb-6 sm:mb-10">
       <div className="flex items-start justify-between gap-3 sm:items-center sm:gap-6">
-        <h1 className="min-w-0 text-xl font-semibold tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
+        <h1 className="min-w-0 text-[22px] font-semibold leading-tight tracking-tight text-gray-900 sm:text-2xl">{title}</h1>
         {action && <div className="flex flex-shrink-0 items-center gap-2 pt-0.5 sm:gap-3">{action}</div>}
       </div>
       {description && (
-        <p className="mt-2 max-w-xl text-sm leading-relaxed text-gray-500 sm:max-w-[60%]">{description}</p>
+        <p className="mt-2 text-sm leading-relaxed text-gray-500 sm:max-w-[60%]">{description}</p>
       )}
     </header>
   )
@@ -174,10 +174,10 @@ export function SettingsSection({
   className?: string
 }) {
   return (
-    <section className={`mt-16 ${className}`} aria-disabled={disabled || undefined}>
+    <section className={`mt-10 sm:mt-16 ${className}`} aria-disabled={disabled || undefined}>
       {(title || description || action) && (
-        <div className="mb-1 flex items-end justify-between gap-6 border-b border-gray-200 pb-3">
-          <div className="min-w-0 max-w-[60%]">
+        <div className="mb-1 flex items-end justify-between gap-4 border-b border-gray-200 pb-3 sm:gap-6">
+          <div className="min-w-0 flex-1 sm:max-w-[60%]">
             {title && <h2 className="text-base font-bold text-gray-900">{title}</h2>}
             {description && (
               <p className="mt-1.5 text-[13px] leading-relaxed text-gray-500">{description}</p>
@@ -193,6 +193,8 @@ export function SettingsSection({
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Row — label/help on the left, control on the right. Hairline divider below.
+// On phones the control drops below the label when they don't fit side by
+// side; `stack` always puts it below at full width (text inputs, selects).
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function SettingsRow({
@@ -201,6 +203,7 @@ export function SettingsRow({
   htmlFor,
   control,
   children,
+  stack = false,
   className = '',
 }: {
   title: ReactNode
@@ -208,13 +211,16 @@ export function SettingsRow({
   htmlFor?: string
   control?: ReactNode
   children?: ReactNode
+  stack?: boolean
   className?: string
 }) {
   return (
     <div
-      className={`flex items-center justify-between gap-6 border-b border-gray-100 py-3.5 last:border-b-0 ${className}`}
+      className={`flex border-b border-gray-100 py-3.5 last:border-b-0 sm:flex-row sm:flex-nowrap sm:items-center sm:justify-between sm:gap-6 ${
+        stack ? 'flex-col gap-2' : 'flex-wrap items-center justify-between gap-x-4 gap-y-2'
+      } ${className}`}
     >
-      <div className="max-w-[60%] min-w-0">
+      <div className={`min-w-0 sm:max-w-[60%] ${stack ? '' : 'flex-1 basis-40 sm:basis-auto'}`}>
         <label htmlFor={htmlFor} className="block text-sm font-medium text-gray-800">
           {title}
         </label>
@@ -222,7 +228,13 @@ export function SettingsRow({
           <p className="mt-0.5 text-[13px] leading-relaxed text-gray-500">{description}</p>
         )}
       </div>
-      <div className="ml-8 flex flex-shrink-0 items-center">{control ?? children}</div>
+      <div
+        className={`flex items-center sm:ml-8 sm:w-auto sm:flex-shrink-0 ${
+          stack ? 'w-full' : 'ml-auto max-w-full flex-shrink-0'
+        }`}
+      >
+        {control ?? children}
+      </div>
     </div>
   )
 }
@@ -326,21 +338,27 @@ export function SettingsLabel({
   )
 }
 
+/** 16px text below `sm` stops iOS Safari zooming the page when a field is focused. */
 const inputBase =
-  'w-full rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 placeholder:text-gray-400 transition-colors focus:border-gray-400 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
+  'rounded-md border border-gray-200 bg-white px-2.5 py-2 text-base text-gray-900 placeholder:text-gray-400 transition-colors focus:border-gray-400 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500 sm:py-1.5 sm:text-sm'
+
+/** Full width unless the caller sets its own base width (`w-28`, `w-full sm:w-56`, …). */
+function inputClass(className: string) {
+  return `${inputBase} ${/(^|\s)w-/.test(className) ? '' : 'w-full'} ${className}`
+}
 
 export function SettingsInput({
   className = '',
   ...props
 }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={`${inputBase} ${className}`} {...props} />
+  return <input className={inputClass(className)} {...props} />
 }
 
 export function SettingsTextarea({
   className = '',
   ...props
 }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={`${inputBase} ${className}`} {...props} />
+  return <textarea className={inputClass(className)} {...props} />
 }
 
 /** Native select styled to match the inputs. */
@@ -350,7 +368,7 @@ export function SettingsSelect({
   ...props
 }: InputHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
   return (
-    <select className={`${inputBase} ${className}`} {...(props as Record<string, unknown>)}>
+    <select className={inputClass(className)} {...(props as Record<string, unknown>)}>
       {children}
     </select>
   )

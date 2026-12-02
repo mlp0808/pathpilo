@@ -42,8 +42,8 @@ import RouteLocationsSettings from '../../components/settings/RouteLocationsSett
 import { isDemoWorkspace } from '../../utils/demoSession'
 
 const selectClass =
-  'w-56 rounded-md border border-gray-200 bg-white px-2.5 py-1.5 text-sm text-gray-900 focus:border-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
-const rightInput = 'w-56 text-right'
+  'w-full sm:w-56 rounded-md border border-gray-200 bg-white px-2.5 py-2 sm:py-1.5 text-base sm:text-sm text-gray-900 focus:border-gray-400 focus:outline-none disabled:cursor-not-allowed disabled:bg-gray-50 disabled:text-gray-500'
+const rightInput = 'w-full sm:w-56 sm:text-right'
 
 interface CompanyProfile {
   id: number
@@ -408,7 +408,7 @@ export default function BusinessSettingsPage() {
   const renderLocalityRow = (field: LocalityField) => {
     if (field === 'state') {
       return (
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           key={field}
           title={countryRule.address.stateLabel || t('settings.business.state', 'State')}
           control={
@@ -428,7 +428,7 @@ export default function BusinessSettingsPage() {
     }
     if (field === 'zip') {
       return (
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           key={field}
           title={countryRule.address.postalLabel}
           control={readOrInput('zipCode', 'text', isEditing ? countryRule.address.postalPlaceholder : '')}
@@ -436,7 +436,7 @@ export default function BusinessSettingsPage() {
       )
     }
     return (
-      <SettingsRow
+      <SettingsRow stack={isEditing}
         key={field}
         title={countryRule.address.cityLabel || t('settings.business.city', 'City')}
         control={readOrInput('city', 'text', isEditing ? countryRule.address.cityPlaceholder : '')}
@@ -448,7 +448,7 @@ export default function BusinessSettingsPage() {
   const savingLabel = t('settings.business.saving', 'Saving...')
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-8 pb-16">
+    <div className="mx-auto w-full max-w-2xl pb-16 pt-2 sm:px-6 sm:py-8">
       <SettingsHeader
         title={t('settings.business.title', 'Business Settings')}
         description={t('settings.business.subtitle', 'Manage your company information.')}
@@ -489,8 +489,8 @@ export default function BusinessSettingsPage() {
           ) : undefined
         }
       >
-        <SettingsRow title={t('settings.business.companyName', 'Company Name')} control={readOrInput('name')} />
-        <SettingsRow
+        <SettingsRow stack={isEditing} title={t('settings.business.companyName', 'Company Name')} control={readOrInput('name')} />
+        <SettingsRow stack={isEditing}
           title={t('settings.business.country', 'Country')}
           description={
             isEditing
@@ -515,14 +515,14 @@ export default function BusinessSettingsPage() {
             )
           }
         />
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={countryRule.companyNumberLabel || t('settings.business.companyNumber', 'Company Number')}
           control={readOrInput('cvrNumber', 'text', isEditing ? countryRule.companyNumberPlaceholder : '')}
         />
         {/* VAT number — for countries where it differs from the company number
             (e.g. UK: Companies House number above, GB123456789 here). */}
         {(formData.vatNumber || (isEditing && countryRule.showVatNumber)) && (
-          <SettingsRow
+          <SettingsRow stack={isEditing}
             title={countryRule.vatNumberLabel || t('settings.business.vatNumber', 'VAT Number')}
             description={
               formData.countryCode === 'GB'
@@ -532,7 +532,7 @@ export default function BusinessSettingsPage() {
             control={readOrInput('vatNumber', 'text', isEditing ? countryRule.vatNumberPlaceholder : '')}
           />
         )}
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={t('settings.business.timezone', 'Time zone')}
           description={t(
             'settings.business.timezoneHelp',
@@ -559,7 +559,7 @@ export default function BusinessSettingsPage() {
             )
           }
         />
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={t('settings.business.address', 'Address')}
           control={readOrInput('address', 'text', isEditing ? countryRule.address.streetPlaceholder : '')}
         />
@@ -574,15 +574,15 @@ export default function BusinessSettingsPage() {
           'Shown on every invoice you send. Empty fields are hidden \u2014 only fill in what you want clients to see.',
         )}
       >
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={t('settings.business.invoiceContact.email', 'Contact email')}
           control={readOrInput('email', 'email', isEditing ? 'hello@yourcompany.com' : '')}
         />
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={t('settings.business.invoiceContact.phone', 'Contact phone')}
           control={readOrInput('phone', 'tel', isEditing ? countryRule.phonePlaceholder : '')}
         />
-        <SettingsRow
+        <SettingsRow stack={isEditing}
           title={t('settings.business.invoiceContact.website', 'Website')}
           control={readOrInput('website', 'url', isEditing ? 'https://yourcompany.com' : '')}
         />

@@ -182,7 +182,7 @@ export default function ExtensionsSettingsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl px-6 py-8 pb-16">
+    <div className="mx-auto w-full max-w-2xl pb-16 pt-2 sm:px-6 sm:py-8">
       <SettingsHeader
         title="Extensions"
         description="Manage optional features and provider integrations."

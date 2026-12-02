@@ -54,6 +54,19 @@ export default function AppBreadcrumbs() {
     new: t('app.breadcrumbs.new', 'New'),
   }
 
+  // Settings pages use the same names as the settings menu, not their URL.
+  const settingsLabels: Record<string, string> = {
+    user: t('settings.sidebar.user', 'User'),
+    business: t('settings.sidebar.business', 'Business'),
+    'work-hours': t('settings.sidebar.workHours', 'Work hours'),
+    'leads-form': t('settings.sidebar.leadForm', 'Lead form'),
+    'invoice-options': t('settings.sidebar.invoices', 'Invoices'),
+    notifications: t('settings.sidebar.notifications', 'Messages'),
+    billing: t('settings.sidebar.planAndBilling', 'Plan & billing'),
+    extensions: t('settings.sidebar.extensions', 'Extensions'),
+  }
+  const inSettings = rest[0] === 'settings'
+
   const homeHref = slug ? `/${slug}/dashboard` : '/dashboard'
 
   // On stats pages "jobs" is the work itself, not the schedule screen.
@@ -66,6 +79,8 @@ export default function AppBreadcrumbs() {
       key: `${segment}-${idx}`,
       label: isNumeric
         ? `#${segment}`
+        : inSettings && idx === 1 && settingsLabels[segment]
+          ? settingsLabels[segment]
         : inInsights && segment === 'jobs'
           ? 'Jobs'
           : segment === 'list' && rest[idx - 1] === 'jobs'

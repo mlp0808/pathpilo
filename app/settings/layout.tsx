@@ -2,6 +2,7 @@
 
 import AppLayout from '../components/AppLayout'
 import DemoSettingsGate from '../components/DemoSettingsGate'
+import SettingsMobileNav from '../components/settings/SettingsMobileNav'
 
 export default function SettingsLayout({
   children,
@@ -10,7 +11,10 @@ export default function SettingsLayout({
 }) {
   return (
     <AppLayout>
-      <DemoSettingsGate>{children}</DemoSettingsGate>
+      <DemoSettingsGate>
+        <SettingsMobileNav />
+        {children}
+      </DemoSettingsGate>
     </AppLayout>
   )
 }

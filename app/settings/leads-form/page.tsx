@@ -31,6 +31,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ClipboardDocumentIcon,
+  EyeIcon,
   PlusIcon,
   Square2StackIcon,
   TrashIcon,
@@ -234,7 +235,7 @@ export default function LeadFormBuilderPage() {
   const savingLabel = t('settings.leads.savingShort', 'Saving…')
 
   return (
-    <div className="px-6 py-8 pb-16"><div className="mx-auto max-w-7xl">
+    <div className="pb-16 pt-2 sm:px-6 sm:py-8"><div className="mx-auto max-w-7xl">
       <SettingsHeader
         title={t('settings.leads.title', 'Lead form')}
         description={
@@ -276,21 +277,27 @@ export default function LeadFormBuilderPage() {
         </div>
       )}
 
-      {/* Mobile preview — inline at top; desktop preview sticks in the right column */}
-      <div className="mb-8 lg:hidden">
-        <div className="mb-2 text-[13px] font-medium text-gray-500">{t('settings.leads.preview', 'Live preview')}</div>
+      {/* Mobile preview — folded by default so the builder is reachable; desktop preview sticks in the right column */}
+      <details className="group mb-8 lg:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between rounded-lg bg-gray-50 px-3.5 py-3 text-sm font-medium text-gray-800 ring-1 ring-inset ring-gray-200/70 [&::-webkit-details-marker]:hidden">
+          <span className="flex items-center gap-2">
+            <EyeIcon className="h-4 w-4 text-gray-400" />
+            {t('settings.leads.preview', 'Live preview')}
+          </span>
+          <ChevronDownIcon className="h-4 w-4 text-gray-400 transition-transform group-open:rotate-180" />
+        </summary>
         <div
-          className={`overflow-hidden rounded-2xl border border-gray-200 ${
+          className={`mt-3 overflow-hidden rounded-2xl border border-gray-200 ${
             config.theme.background === 'white' ? 'bg-white' : 'bg-gray-50'
           }`}
         >
-          <div className="p-4">
+          <div className="p-3">
             <div className={`border border-gray-200 bg-white p-4 shadow-sm ${cornerClass(config.theme.corners === 'sharp' ? 'sharp' : 'rounded')}`}>
               <LeadFormRenderer config={config} values={{}} onChange={() => {}} preview />
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
       <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_380px]">
         {/* ── Builder column ─────────────────────────────────────────────── */}
@@ -620,7 +627,7 @@ function LabeledInput({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-gray-400"
+        className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-base text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-gray-400 sm:text-sm"
       />
       {hint && <p className="mt-1.5 text-[13px] text-gray-500">{hint}</p>}
     </div>
@@ -650,7 +657,7 @@ function LabeledTextarea({
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-gray-400"
+        className="w-full rounded-md border border-gray-200 bg-white px-3 py-2 text-base text-gray-900 placeholder:text-gray-400 outline-none transition focus:border-gray-400 sm:text-sm"
       />
       {hint && <p className="mt-1.5 text-[13px] text-gray-500">{hint}</p>}
     </div>
@@ -760,17 +767,23 @@ function FieldRow({
           </button>
         </div>
 
-        <button type="button" onClick={onToggle} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-          <span className="truncate text-sm font-medium text-gray-800">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 flex-col items-start gap-1 text-left sm:flex-row sm:items-center sm:gap-2"
+        >
+          <span className="w-full truncate text-sm font-medium text-gray-800 sm:w-auto">
             {isDisplay ? field.content || field.label : field.label || meta.label}
           </span>
-          <span className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-500">
-            {meta.label}
+          <span className="flex items-center gap-2">
+            <span className="whitespace-nowrap rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-gray-500">
+              {meta.label}
+            </span>
+            {field.required && !isDisplay && <span className="text-[11px] text-red-500">{t('settings.leads.required', 'Required')}</span>}
           </span>
-          {field.required && !isDisplay && <span className="text-[11px] text-red-400">{t('settings.leads.required', 'Required')}</span>}
         </button>
 
-        <div className="flex items-center gap-1">
+        <div className="flex flex-shrink-0 items-center gap-0.5 sm:gap-1">
           <button type="button" onClick={onDuplicate} className="rounded p-1.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600" aria-label="Duplicate">
             <Square2StackIcon className="h-4 w-4" />
           </button>

@@ -398,7 +398,7 @@ export default function InvoiceOptionsPage() {
   const savingLabel = t('settings.invoices.saving', 'Saving…')
 
   return (
-    <div className="px-6 py-8 pb-16">
+    <div className="pb-16 pt-2 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-2xl">
         <SettingsHeader
           title={t('settings.invoices.title', 'Invoices')}
@@ -743,8 +743,8 @@ function PaymentOptionRow({
     <div
       className={`border-b border-gray-100 last:border-b-0 ${invalid ? 'rounded-lg ring-2 ring-red-400/80 ring-inset -mx-1 px-1' : ''}`}
     >
-      <div className="flex items-center justify-between gap-6 py-3.5">
-        <div className="flex max-w-[60%] min-w-0 items-start gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3.5 sm:flex-nowrap sm:gap-6">
+        <div className="flex min-w-0 flex-1 basis-48 items-start gap-3 sm:basis-auto sm:max-w-[60%]">
           <ProviderIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-gray-400" />
           <div className="min-w-0">
             <p className="text-sm font-medium text-gray-800">{option.title}</p>
@@ -752,7 +752,7 @@ function PaymentOptionRow({
           </div>
         </div>
 
-        <div className="ml-8 flex flex-shrink-0 items-center gap-3">
+        <div className="ml-auto flex flex-shrink-0 items-center gap-3 sm:ml-8">
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}

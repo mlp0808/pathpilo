@@ -21,6 +21,7 @@ import {
   MapPinIcon,
   ArrowPathRoundedSquareIcon,
   CubeIcon,
+  Squares2X2Icon,
 } from '@heroicons/react/24/outline'
 import { openGuidesPanel } from '../config/guideEvents'
 import { apiUrl } from '../utils/api'
@@ -32,6 +33,7 @@ import { useNotifications } from '../hooks/useNotifications'
 import CrownIcon from './icons/CrownIcon'
 import {
   buildSettingsNavSections,
+  getSettingsBasePath,
   isSettingsNavItemActive,
 } from '../config/settingsNav'
 import { isDemoWorkspace } from '../utils/demoSession'
@@ -437,6 +439,20 @@ export default function MobileNavDrawer({
             </>
           ) : (
             <nav className="flex-1 overflow-y-auto min-h-0 px-3 py-3">
+              {settingsSections.length > 0 && (
+                <Link
+                  href={getSettingsBasePath(companySlug)}
+                  onClick={onClose}
+                  className={`mb-3 flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm transition-colors ${
+                    pathname === getSettingsBasePath(companySlug)
+                      ? 'bg-white/10 text-white font-semibold'
+                      : 'text-gray-300 font-medium hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <Squares2X2Icon className="h-4 w-4 flex-shrink-0 text-accent-500" aria-hidden />
+                  {t('settings.hub.allSettings', 'All settings')}
+                </Link>
+              )}
               {settingsSections.map((section, sectionIdx) => (
                 <div
                   key={section.label || `section-${sectionIdx}`}

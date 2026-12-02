@@ -229,7 +229,15 @@ router.get('/', async (req, res) => {
               u.last_name AS assigned_last_name,
               (SELECT COUNT(*)::int FROM round_stops s WHERE s.round_id = r.id) AS stop_count,
               (SELECT COUNT(*)::int FROM daily_routes dr
-                WHERE dr.round_id = r.id AND dr.status = 'planned') AS placement_count
+                WHERE dr.round_id = r.id AND dr.status = 'planned') AS placement_count,
+              (SELECT COALESCE(
+                        json_agg(json_build_array(COALESCE(s.lat, c.lat), COALESCE(s.lng, c.lng))
+                                 ORDER BY s.position, s.id)
+                          FILTER (WHERE COALESCE(s.lat, c.lat) IS NOT NULL AND COALESCE(s.lng, c.lng) IS NOT NULL),
+                        '[]'::json)
+                 FROM round_stops s
+                 LEFT JOIN clients c ON c.id = s.client_id
+                WHERE s.round_id = r.id) AS path
        FROM rounds r
        LEFT JOIN round_templates rt ON rt.id = r.round_template_id
        LEFT JOIN users u ON u.id = r.assigned_user_id

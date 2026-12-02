@@ -254,14 +254,14 @@ export default function CompanyWorkHoursSettingsPage() {
   }
 
   const timeInput =
-    'text-sm border border-gray-200 rounded-md px-2 py-1 focus:border-gray-400 outline-none'
+    'text-base sm:text-sm border border-gray-200 rounded-md px-2 py-1 focus:border-gray-400 outline-none'
 
   const dirty = Boolean(baseline) && JSON.stringify(schedule) !== baseline
   const saveLabel = t('settings.business.save', 'Save changes')
   const savingLabel = t('app.common.saving', 'Saving...')
 
   return (
-    <div className="px-6 py-8 pb-16">
+    <div className="pb-16 pt-2 sm:px-6 sm:py-8">
       <div className="max-w-2xl mx-auto">
         <SettingsHeader
           title={t('settings.workHours.title', 'Work hours')}
@@ -289,7 +289,7 @@ export default function CompanyWorkHoursSettingsPage() {
           <select
             value={scope}
             onChange={e => setScope(e.target.value)}
-            className="w-full max-w-md rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm text-gray-900 outline-none focus:border-gray-400"
+            className="w-full max-w-md rounded-lg border border-gray-200 bg-white px-3 py-2 text-base sm:text-sm text-gray-900 outline-none focus:border-gray-400"
           >
             <option value={COMPANY_SCOPE}>
               {t('settings.workHours.companyDefault', 'Company default')}
@@ -351,27 +351,32 @@ export default function CompanyWorkHoursSettingsPage() {
                   return (
                     <div
                       key={key}
-                      className="flex flex-wrap items-center gap-2 border-b border-gray-100 py-2.5 last:border-b-0"
+                      className="flex flex-col gap-2 border-b border-gray-100 py-3 last:border-b-0 sm:flex-row sm:flex-wrap sm:items-center sm:py-2.5"
                     >
-                      <span className={`w-24 text-sm font-medium flex-shrink-0 ${d.off ? 'text-gray-400' : 'text-gray-800'}`}>
-                        {t(labelKey, fallback)}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDay(key, { off: !d.off })}
-                        className={`text-[12px] font-medium px-2 py-0.5 rounded-md transition-colors ${
-                          d.off
-                            ? 'bg-gray-100 text-gray-500 hover:bg-gray-200'
-                            : 'border border-accent-500/40 text-accent-700 hover:bg-accent-50/60'
-                        }`}
-                      >
-                        {d.off ? t('app.workHours.dayOff', 'Off') : t('app.workHours.dayOn', 'Working')}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <span className={`w-24 text-sm font-medium flex-shrink-0 ${d.off ? 'text-gray-400' : 'text-gray-800'}`}>
+                          {t(labelKey, fallback)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDay(key, { off: !d.off })}
+                          className={`text-[12px] font-medium px-2.5 py-1 sm:px-2 sm:py-0.5 rounded-md transition-colors ${
+                            d.off
+                              ? 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                              : 'border border-accent-500/40 text-accent-700 hover:bg-accent-50/60'
+                          }`}
+                        >
+                          {d.off ? t('app.workHours.dayOff', 'Off') : t('app.workHours.dayOn', 'Working')}
+                        </button>
+                        <span className="ml-auto text-[12px] font-medium text-gray-500 tabular-nums sm:hidden">
+                          {d.off ? '—' : `${Number(d.hours).toFixed(1)} h`}
+                        </span>
+                      </div>
 
                       {!d.off && (
-                        <>
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-gray-400">{t('app.workHours.start', 'Start')}</span>
+                        <div className="flex items-center gap-4 sm:gap-2">
+                          <div className="flex items-center gap-1.5 sm:gap-1">
+                            <span className="text-[12px] text-gray-500 sm:text-[11px] sm:text-gray-400">{t('app.workHours.start', 'Start')}</span>
                             <input
                               type="time"
                               value={d.start}
@@ -379,8 +384,8 @@ export default function CompanyWorkHoursSettingsPage() {
                               className={timeInput}
                             />
                           </div>
-                          <div className="flex items-center gap-1">
-                            <span className="text-[11px] text-gray-400">{t('app.workHours.hours', 'Hours')}</span>
+                          <div className="flex items-center gap-1.5 sm:gap-1">
+                            <span className="text-[12px] text-gray-500 sm:text-[11px] sm:text-gray-400">{t('app.workHours.hours', 'Hours')}</span>
                             <input
                               type="number"
                               min={0}
@@ -395,10 +400,10 @@ export default function CompanyWorkHoursSettingsPage() {
                             />
                             <span className="text-[11px] text-gray-400">h</span>
                           </div>
-                        </>
+                        </div>
                       )}
 
-                      <span className="ml-auto text-[12px] font-medium text-gray-500 tabular-nums">
+                      <span className="ml-auto hidden text-[12px] font-medium text-gray-500 tabular-nums sm:inline">
                         {d.off ? '—' : `${Number(d.hours).toFixed(1)} h`}
                       </span>
                     </div>

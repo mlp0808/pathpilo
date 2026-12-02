@@ -635,11 +635,11 @@ export default function NotificationsPage() {
   }
 
   const renderTemplateCard = (template: MessageTemplate) => (
-    <div key={template.id} className="rounded-xl border border-gray-200 bg-white p-5">
+    <div key={template.id} className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
       <div className="mb-4">
         <div className="flex items-start justify-between gap-2">
-          <h3 className="text-base font-semibold text-gray-900">{getTemplateTitle(template)}</h3>
-          <span className="inline-flex items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
+          <h3 className="min-w-0 text-base font-semibold text-gray-900">{getTemplateTitle(template)}</h3>
+          <span className="inline-flex flex-shrink-0 items-center gap-1 rounded-full border border-gray-200 px-2 py-0.5 text-[11px] font-medium text-gray-500">
             {template.channel === 'email' ? (
               <EnvelopeIcon className="h-3.5 w-3.5" />
             ) : (
@@ -673,13 +673,13 @@ export default function NotificationsPage() {
   const savingLabel = tr('app.messages.saving', 'Saving...')
 
   return (
-    <div className="max-w-3xl mx-auto p-6 pb-16">
+    <div className="w-full max-w-3xl mx-auto pb-16 pt-2 sm:p-6 sm:pb-16">
       <div>
         <div className="pb-6">
           <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
             <div>
-              <h1 className="text-xl font-semibold tracking-tight text-gray-900">
-                {tr('app.messages.pageTitle', 'Messages')}
+              <h1 className="text-[22px] font-semibold leading-tight tracking-tight text-gray-900 sm:text-2xl">
+                {tr('settings.sidebar.notifications', 'Notifications')}
               </h1>
               <p className="mt-1 text-sm text-gray-500">
                 {tr(
@@ -719,7 +719,7 @@ export default function NotificationsPage() {
 
         <div className="space-y-8">
           <section>
-            <div className="rounded-xl border border-gray-200 bg-white p-5">
+            <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5">
               <h2 className="text-sm font-semibold text-gray-900">
                 {tr('app.messages.repliesTo', 'Replies go to')}
               </h2>
@@ -737,7 +737,7 @@ export default function NotificationsPage() {
                   type="email"
                   value={draft.repliesToEmail}
                   onChange={(e) => setDraft((prev) => ({ ...prev, repliesToEmail: e.target.value }))}
-                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-900 focus:border-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base sm:text-sm text-gray-900 focus:border-gray-900 focus:outline-none focus:ring-2 focus:ring-gray-900/10"
                   placeholder="owner@company.com"
                 />
               </div>
@@ -751,7 +751,7 @@ export default function NotificationsPage() {
                 {tr('app.messages.sectionAutomated', 'Automated')}
               </h2>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2 mb-4">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 mb-4">
               {draft.automationSettings.map((setting) => {
                 const linkedTemplate = draft.templates.find((t) => t.id === setting.id)
                 const leadUnitLabel =
@@ -771,7 +771,7 @@ export default function NotificationsPage() {
                     key={setting.id}
                     type="button"
                     onClick={() => setEditingTemplateId(setting.id)}
-                    className="rounded-xl border border-gray-200 bg-white p-5 text-left w-full cursor-pointer hover:border-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 focus-visible:ring-offset-2"
+                    className="min-w-0 rounded-xl border border-gray-200 bg-white p-4 sm:p-5 text-left w-full cursor-pointer hover:border-gray-300 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-900/20 focus-visible:ring-offset-2"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
@@ -828,7 +828,7 @@ export default function NotificationsPage() {
                 {tr('app.messages.sectionTemplates', 'Templates')}
               </h2>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2">
               {manualTemplates.map(renderTemplateCard)}
             </div>
           </section>

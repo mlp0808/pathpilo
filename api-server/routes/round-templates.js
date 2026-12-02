@@ -333,7 +333,15 @@ router.get('/', async (req, res) => {
       `SELECT rt.*,
               u.first_name AS assigned_first_name,
               u.last_name  AS assigned_last_name,
-              (SELECT COUNT(*)::int FROM round_template_stops s WHERE s.round_template_id = rt.id) AS stop_count
+              (SELECT COUNT(*)::int FROM round_template_stops s WHERE s.round_template_id = rt.id) AS stop_count,
+              (SELECT COALESCE(
+                        json_agg(json_build_array(c.lat, c.lng) ORDER BY s.position, s.id)
+                          FILTER (WHERE c.lat IS NOT NULL AND c.lng IS NOT NULL),
+                        '[]'::json)
+                 FROM round_template_stops s
+                 LEFT JOIN recurring_jobs rj ON rj.id = s.recurring_job_id
+                 LEFT JOIN clients c ON c.id = COALESCE(s.client_id, rj.client_id)
+                WHERE s.round_template_id = rt.id) AS path
          FROM round_templates rt
     LEFT JOIN users u ON u.id = rt.assigned_user_id
         WHERE rt.company_id = $1

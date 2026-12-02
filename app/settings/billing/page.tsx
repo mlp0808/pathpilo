@@ -376,7 +376,7 @@ export default function BillingSettingsPage() {
   // ── Loading ──────────────────────────────────────────────────────────────
   if (loading) {
     return (
-      <div className="px-6 py-8">
+      <div className="pt-2 sm:px-6 sm:py-8">
         <div className="mx-auto max-w-2xl">
           <SettingsHeader title="Plan & billing" />
           <div className="flex items-center gap-2 text-sm text-gray-500">
@@ -404,7 +404,7 @@ export default function BillingSettingsPage() {
   const ctaLabel = trialEligible ? 'Start 14-day free trial' : 'Subscribe'
 
   return (
-    <div className="px-6 py-8">
+    <div className="pb-16 pt-2 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-2xl">
         <SettingsHeader
           title="Plan & billing"
